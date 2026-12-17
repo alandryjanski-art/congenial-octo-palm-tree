@@ -1,0 +1,140 @@
+package com.ascend.app
+
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.ascend.app.core.CoreMemoryStore
+import com.ascend.app.data.AscendRepository
+import com.ascend.app.data.BackupManager
+import com.ascend.app.data.ReviewCard
+import com.ascend.app.learning.ReviewState
+import com.ascend.app.learning.SpacedRepetition
+import com.ascend.app.research.WikipediaResearch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun ResearchScreen(repo: AscendRepository) {
+    val context= LocalContext.current
+    val scope= rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf(emptyList<com.ascend.app.research.ResearchResult>()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text("Research",style=MaterialTheme.typography.headlineMedium)
+        Text("Wyszukiwanie w Wikipedii jest punktem startowym. Weryfikuj informacje w źródłach pierwotnych.")
+        OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),label={Text("Temat")},singleLine=true)
+        Button(enabled=query.isNotBlank()&&!loading,onClick={
+            loading=true;error=null
+            scope.launch {
+                try { results=withContext(Dispatchers.IO){WikipediaResearch().search(query)} }
+                catch(e:Exception){error=e.message ?: "Błąd wyszukiwania"}
+                loading=false
+            }
+        },Modifier.fillMaxWidth()){Text(if(loading)"Szukam…" else "Szukaj źródeł")}
+        error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            items(results){ item ->
+                Card { Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    Text(item.title,style=MaterialTheme.typography.titleMedium)
+                    Text(item.summary)
+                    Text(item.url,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+                    TextButton(onClick={scope.launch(Dispatchers.IO){repo.db.addNote(item.title,item.summary,item.url)}}){Text("Zapisz w notatkach")}
+                } }
+            }
+        }
+    }
+}
+
+@Composable
+fun MemoryScreen(repo: AscendRepository) {
+    val store= remember { repo.memory }
+    var entries by remember { mutableStateOf(store.all()) }
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text("Pamięć CORE",style=MaterialTheme.typography.headlineMedium)
+        Text("Zapisuj tylko informacje, które chcesz, aby asystent wykorzystywał w kolejnych rozmowach.")
+        OutlinedTextField(title,{title=it},Modifier.fillMaxWidth(),label={Text("Tytuł")})
+        OutlinedTextField(body,{body=it},Modifier.fillMaxWidth(),label={Text("Treść")},minLines=2)
+        Button(enabled=title.isNotBlank()&&body.isNotBlank(),onClick={store.add(title,body);title="";body="";entries=store.all()},Modifier.fillMaxWidth()){Text("Zapisz wspomnienie")}
+        TextButton(onClick={entries=store.all()}){Text("Odśwież")}
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            items(entries,key={it.id}){entry->
+                Card { Column(Modifier.fillMaxWidth().padding(12.dp)){
+                    Text(entry.title,style=MaterialTheme.typography.titleMedium)
+                    Text(entry.content)
+                    TextButton(onClick={store.delete(entry.id);entries=store.all()}){Text("Usuń")}
+                } }
+            }
+        }
+        TextButton(onClick={store.clear();entries=emptyList()}){Text("Usuń całą pamięć CORE")}
+    }
+}
+
+@Composable
+fun ReviewScreen(repo: AscendRepository) {
+    val scope= rememberCoroutineScope()
+    var cards by remember { mutableStateOf(repo.db.dueReviewCards()) }
+    var prompt by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf("") }
+    var showAnswer by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text("Powtórki",style=MaterialTheme.typography.headlineMedium)
+        Text("Fiszki wracają w odpowiednim odstępie czasu. Oceń, jak łatwo przypomniałeś sobie odpowiedź.")
+        OutlinedTextField(prompt,{prompt=it},Modifier.fillMaxWidth(),label={Text("Pytanie / pojęcie")})
+        OutlinedTextField(answer,{answer=it},Modifier.fillMaxWidth(),label={Text("Odpowiedź")})
+        Button(enabled=prompt.isNotBlank()&&answer.isNotBlank(),onClick={repo.db.addReviewCard(prompt,answer);prompt="";answer="";cards=repo.db.dueReviewCards();status="Fiszka dodana."},Modifier.fillMaxWidth()){Text("Dodaj fiszkę")}
+        status?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
+        Text("Do powtórki: ${cards.size}")
+        val card=cards.firstOrNull()
+        if(card!=null){
+            Card { Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Text(card.prompt,style=MaterialTheme.typography.titleLarge)
+                if(showAnswer) Text(card.answer)
+                Button(onClick={showAnswer=!showAnswer}){Text(if(showAnswer)"Ukryj odpowiedź" else "Pokaż odpowiedź")}
+                if(showAnswer){
+                    Text("Jak łatwo było sobie przypomnieć?")
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        (0..5).forEach{quality->TextButton(onClick={
+                            val next=SpacedRepetition.review(ReviewState(card.intervalDays,card.ease,card.repetitions,card.dueAt),quality)
+                            repo.db.updateReviewCard(card.copy(intervalDays=next.intervalDays,ease=next.ease,repetitions=next.repetitions,dueAt=next.dueAt))
+                            cards=repo.db.dueReviewCards();showAnswer=false
+                        }){Text(quality.toString())}}
+                    }
+                }
+            } }
+        } else Text("Na dziś nie ma zaległych fiszek. Możesz dodać nowe powyżej.")
+    }
+}
+
+@Composable
+fun BackupScreen(repo: AscendRepository) {
+    val context= LocalContext.current
+    var status by remember { mutableStateOf<String?>(null) }
+    val create= rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
+        if(uri!=null) runCatching{context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use{it.write(BackupManager.export(repo.db))};status="Kopia zapasowa została wyeksportowana."}.onFailure{status="Nie udało się zapisać kopii: ${it.message}"}
+    }
+    val open= rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null) runCatching{val json=context.contentResolver.openInputStream(uri)!!.bufferedReader().use{it.readText()};val count=BackupManager.import(repo.db,json);status="Zaimportowano $count elementów. Import dodaje dane, nie usuwa obecnych."}.onFailure{status="Import nie powiódł się: ${it.message}"}
+    }
+    Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Text("Kopie zapasowe",style=MaterialTheme.typography.headlineMedium)
+        Text("Eksport obejmuje zadania, projekty, etapy, notatki i fiszki. Historia czatu i klucz API nie są eksportowane.")
+        Button(onClick={create.launch("ASCEND-backup.json")},Modifier.fillMaxWidth()){Text("Eksportuj kopię JSON")}
+        OutlinedButton(onClick={open.launch(arrayOf("application/json","text/json"))},Modifier.fillMaxWidth()){Text("Importuj kopię JSON")}
+        status?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
+        Text("Przechowuj kopię w bezpiecznym miejscu. Nie udostępniaj jej publicznie, jeśli zawiera prywatne informacje.")
+    }
+}
