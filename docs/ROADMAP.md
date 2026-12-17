@@ -1,33 +1,31 @@
-# ASCEND 3.0 implementation status
+# ASCEND 4.0 implementation status
 
-## Implemented in source
+## Added in 4.0
 
-- Kotlin + Jetpack Compose Android application shell.
-- SQLite schema version 3 with automatic version-2 migration and indexes for task due/completion, milestone project/dependency, note chronology and review due-date lookups.
-- CORE OpenRouter client with contextual chat history, specialist intent routing and actionable provider error messages.
-- User-managed local CORE memory with keyword relevance lookup and delete controls.
-- Daily task creation, editing, completion and deletion, with a WorkManager daily notification for unfinished tasks due today (requires notification permission).
-- Project progress, milestones, dependency-aware completion and milestone deletion handling.
-- Learning starter lessons, model-assisted answer feedback and flashcard creation.
-- Spaced-repetition scheduling with quality-based interval updates, due-card review and full flashcard list management/deletion.
-- Research search using the public Wikipedia API, saved result summaries and source URLs.
-- Historical Council perspective selector with explicit historical reconstruction safeguards.
-- Android speech-recognition intent and Polish text-to-speech playback.
-- Versioned JSON backup and restore for tasks, projects, milestone dependencies, notes, review cards, CORE history and user memories. Restore validates versions and wraps both app-data and memory writes in transactions. Version-2 backups remain supported; API keys are excluded.
-- Locally persisted model selection and masked API-key entry.
-- Pure unit tests for stable milestone dependency mapping during backup export and restore, including malformed-link rejection.
-- Unit tests for intent routing and spaced-repetition rules.
-- GitHub Actions workflow for debug APK compilation and unit tests.
+- Version-4 SQLite schema with a focus-session table and an index for chronological lookups.
+- Focus timer with 25-, 50- and 90-minute presets, pause/resume, manual completion, reset and persistent session history.
+- Seven-day focus analytics: total focus time, today's time, session count, active days and average session length.
+- A compact progress overview combining focus, completed tasks, project progress and flashcards due today.
+- Optional CORE weekly review based on aggregate metrics only. The prompt does not include task titles, note contents or chat history.
+- Version-4 backup export/import for focus sessions, with continued support for version-2 and version-3 backups.
+- Pure unit tests for calendar-window calculations, future/malformed session filtering and empty history.
+- CI artifact naming updated to ASCEND 4.0.
+
+## Existing foundations retained
+
+- OpenRouter CORE, contextual chat, specialist intent routing and encrypted local API-key storage.
+- User-managed local memory, Daily tasks/reminders, projects/milestones, Learning starter content and spaced repetition.
+- Research via Wikipedia, saved notes, Historical Council, Polish speech/TTS and versioned backups.
+- Android CI compilation, unit tests and lint.
 
 ## Remaining release gates
 
-- Run the final CI build, unit tests and Android lint checks on the final commit.
-- Physical-device testing is intentionally deferred at the user's request. CI cannot prove runtime behavior on a real device.
-- Add database/UI integration tests, including migration and backup/restore round trips.
-- Expand Learning into a verified curriculum with progress tracking and richer practice; the included lessons are starter content, not a complete national curriculum.
-- Expand Research beyond Wikipedia and add source-quality checks.
-- Improve project date handling, milestone editing and task-to-project links.
-- Review accessibility, screen-size behavior, error states and offline behavior.
+- Run CI on the final 4.0 commit and resolve any failures.
+- Add database/UI integration tests for schema migration and complete backup/restore round trips.
+- Expand Learning into a verified curriculum with lesson mastery tracking and richer practice; current lessons remain starter material.
+- Expand Research with additional independent sources, publication metadata and source-quality checks.
+- Add task-to-project links, milestone editing and richer project date handling.
+- Test accessibility, screen sizes, network failures, notification behavior and timer behavior on Android devices.
 - Add app icon, privacy policy, release signing and distribution configuration.
 
-The 3.0 source scope is being finalized, but this is not a production-release claim. Never commit API keys.
+A green CI run confirms the checks executed by the workflow, not real-device behavior or production readiness. Never commit API keys.

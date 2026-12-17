@@ -198,6 +198,7 @@ private fun AscendApp() {
                     Tab.MORE -> {
                         Header("Więcej", "Dodatkowe narzędzia ASCEND.")
                         LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                            item { Button(onClick={subpage="Skupienie i postępy"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Timer,null); Text("  Skupienie i postępy") } }
                             item { Button(onClick={subpage="Research"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Search,null); Text("  Research i notatki") } }
                             item { Button(onClick={subpage="Pamięć"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Psychology,null); Text("  Pamięć CORE") } }
                             item { Button(onClick={subpage="Powtórki"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Replay,null); Text("  Powtórki i fiszki") } }
@@ -206,6 +207,7 @@ private fun AscendApp() {
                             item { Button(onClick={subpage="Ustawienia"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Settings,null); Text("  Ustawienia AI i bezpieczeństwo") } }
                             item {
                                 when(subpage) {
+                                    "Skupienie i postępy" -> FocusProgressScreen(repo,model)
                                     "Research" -> ResearchScreen(repo)
                                     "Pamięć" -> MemoryScreen(repo)
                                     "Powtórki" -> ReviewScreen(repo)

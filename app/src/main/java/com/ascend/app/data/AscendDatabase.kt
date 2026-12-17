@@ -5,7 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class AscendDatabase(context: Context) : SQLiteOpenHelper(context, "ascend.db", null, 3) {
+class AscendDatabase(context: Context) : SQLiteOpenHelper(context, "ascend.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE tasks(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE projects(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', progress INTEGER NOT NULL DEFAULT 0)")
@@ -13,6 +13,7 @@ class AscendDatabase(context: Context) : SQLiteOpenHelper(context, "ascend.db", 
         db.execSQL("CREATE TABLE chat(id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, message TEXT NOT NULL, created INTEGER NOT NULL)")
         createV2(db)
         createV3(db)
+        createV4(db)
     }
     private fun createV2(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS milestones(id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, title TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0, depends_on INTEGER, FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE)")
@@ -29,9 +30,15 @@ class AscendDatabase(context: Context) : SQLiteOpenHelper(context, "ascend.db", 
         super.onConfigure(db)
         db.setForeignKeyConstraintsEnabled(true)
     }
+    private fun createV4(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS focus_sessions(id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL DEFAULT '', duration_seconds INTEGER NOT NULL, started_at INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_focus_started ON focus_sessions(started_at)")
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createV2(db)
         if (oldVersion < 3) createV3(db)
+        if (oldVersion < 4) createV4(db)
     }
 
     fun tasks(): List<TaskItem> = readableDatabase.rawQuery("SELECT id,title,detail,due,done FROM tasks ORDER BY done ASC,id DESC", null).use { c ->
@@ -99,4 +106,33 @@ class AscendDatabase(context: Context) : SQLiteOpenHelper(context, "ascend.db", 
     fun allReviewCards(): List<ReviewCard> = readableDatabase.rawQuery("SELECT id,prompt,answer,interval_days,ease,repetitions,due_at FROM review_cards ORDER BY due_at",null).use { c ->
         buildList { while(c.moveToNext()) add(ReviewCard(c.getLong(0),c.getString(1),c.getString(2),c.getInt(3),c.getDouble(4),c.getInt(5),c.getLong(6))) }
     }
+
+    fun addFocusSession(label: String, durationSeconds: Int, startedAt: Long): Long {
+        require(durationSeconds in 60..14_400) { "Sesja skupienia musi trwać od 1 minuty do 4 godzin." }
+        require(startedAt > 0L && startedAt <= System.currentTimeMillis() + 300_000L) { "Nieprawidłowa data sesji." }
+        return writableDatabase.insertOrThrow(
+            "focus_sessions",
+            null,
+            ContentValues().apply {
+                put("label", label.trim().take(80))
+                put("duration_seconds", durationSeconds)
+                put("started_at", startedAt)
+            }
+        )
+    }
+
+    fun focusSessions(limit: Int = 100): List<FocusSession> {
+        val safeLimit = limit.coerceIn(1, 5_000)
+        return readableDatabase.rawQuery(
+            "SELECT id,label,duration_seconds,started_at FROM focus_sessions ORDER BY started_at DESC,id DESC LIMIT ?",
+            arrayOf(safeLimit.toString())
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    add(FocusSession(c.getLong(0), c.getString(1), c.getInt(2), c.getLong(3)))
+                }
+            }
+        }
+    }
+
 }

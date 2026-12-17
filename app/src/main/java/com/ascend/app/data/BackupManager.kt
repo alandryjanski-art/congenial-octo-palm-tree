@@ -7,7 +7,7 @@ import org.json.JSONObject
 
 object BackupManager {
     fun export(db: AscendDatabase, memory: CoreMemoryStore): String {
-        val root=JSONObject().put("format","ASCEND_BACKUP").put("schemaVersion",3).put("exportedAt",System.currentTimeMillis())
+        val root=JSONObject().put("format","ASCEND_BACKUP").put("schemaVersion",4).put("exportedAt",System.currentTimeMillis())
         root.put("tasks",JSONArray().apply{db.tasks().forEach{put(JSONObject().put("title",it.title).put("detail",it.detail).put("due",it.due).put("done",it.done))}})
         root.put("projects",JSONArray().apply {
             db.projects().forEach { project ->
@@ -31,6 +31,14 @@ object BackupManager {
         root.put("notes",JSONArray().apply{db.notes().forEach{put(JSONObject().put("title",it.title).put("body",it.body).put("url",it.url).put("created",it.created))}})
         root.put("reviewCards",JSONArray().apply{db.allReviewCards().forEach{put(JSONObject().put("prompt",it.prompt).put("answer",it.answer).put("intervalDays",it.intervalDays).put("ease",it.ease).put("repetitions",it.repetitions).put("dueAt",it.dueAt))}})
         root.put("chat",JSONArray().apply{db.chat().forEach{put(JSONObject().put("role",it.role).put("message",it.message).put("created",it.created))}})
+        root.put("focusSessions",JSONArray().apply {
+            db.focusSessions(5_000).asReversed().forEach { session ->
+                put(JSONObject()
+                    .put("label",session.label)
+                    .put("durationSeconds",session.durationSeconds)
+                    .put("startedAt",session.startedAt))
+            }
+        })
         root.put("memories",JSONArray().apply{memory.all().forEach{put(JSONObject().put("title",it.title).put("content",it.content))}})
         return root.toString(2)
     }
@@ -39,7 +47,7 @@ object BackupManager {
         val root=JSONObject(json)
         require(root.optString("format")=="ASCEND_BACKUP") { "Nieprawidłowy plik kopii ASCEND." }
         val version=root.optInt("schemaVersion",2)
-        require(version in 2..3) { "Ta wersja kopii ASCEND nie jest obsługiwana." }
+        require(version in 2..4) { "Ta wersja kopii ASCEND nie jest obsługiwana." }
         val sql=db.writableDatabase
         val memoryDb=memory.writableDatabase
         var count=0
@@ -67,6 +75,20 @@ object BackupManager {
             for(i in 0 until cards.length()){val o=cards.getJSONObject(i);sql.insertOrThrow("review_cards",null,ContentValues().apply{put("prompt",o.optString("prompt"));put("answer",o.optString("answer"));put("interval_days",o.optInt("intervalDays"));put("ease",o.optDouble("ease",2.5));put("repetitions",o.optInt("repetitions"));put("due_at",o.optLong("dueAt",System.currentTimeMillis()))});count++}
             val chat=root.optJSONArray("chat") ?: JSONArray()
             for(i in 0 until chat.length()){val o=chat.getJSONObject(i);sql.insertOrThrow("chat",null,ContentValues().apply{put("role",o.optString("role"));put("message",o.optString("message"));put("created",o.optLong("created",System.currentTimeMillis()))});count++}
+            val focusSessions=root.optJSONArray("focusSessions") ?: JSONArray()
+            for(i in 0 until focusSessions.length()) {
+                val o=focusSessions.getJSONObject(i)
+                val duration=o.optInt("durationSeconds",0)
+                val started=o.optLong("startedAt",0L)
+                if(duration in 60..14_400 && started > 0L && started <= System.currentTimeMillis() + 300_000L) {
+                    sql.insertOrThrow("focus_sessions",null,ContentValues().apply {
+                        put("label",o.optString("label").trim().take(80))
+                        put("duration_seconds",duration)
+                        put("started_at",started)
+                    })
+                    count++
+                }
+            }
             val memories=root.optJSONArray("memories") ?: JSONArray()
             for(i in 0 until memories.length()){val o=memories.getJSONObject(i);memory.add(o.optString("title"),o.optString("content"));count++}
             sql.setTransactionSuccessful()
