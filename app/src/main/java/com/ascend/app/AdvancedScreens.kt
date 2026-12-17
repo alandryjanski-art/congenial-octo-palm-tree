@@ -85,6 +85,51 @@ fun MemoryScreen(repo: AscendRepository) {
 }
 
 @Composable
+fun LearningScreen(repo: AscendRepository, model: String) {
+    val scope= rememberCoroutineScope()
+    val lessons=listOf(
+        "Chemia • Budowa atomu" to "Atom składa się z jądra zawierającego protony i neutrony oraz elektronów. Liczba protonów to liczba atomowa.",
+        "Chemia • Układ okresowy" to "Pierwiastki są uporządkowane według rosnącej liczby atomowej. Właściwości pierwiastków w grupach są podobne.",
+        "Matematyka • Ułamki i procenty" to "Procent oznacza setną część. Aby zamienić procent na ułamek, podziel jego wartość przez 100 i skróć.",
+        "Matematyka • Równania" to "W równaniu wykonujemy te same działania po obu stronach. Celem jest wyznaczenie niewiadomej.",
+        "Matematyka • Potęgi" to "Potęga opisuje wielokrotne mnożenie tej samej podstawy. Przy mnożeniu potęg o tej samej podstawie dodajemy wykładniki.",
+        "Fizyka • Prędkość" to "Prędkość średnia to droga podzielona przez czas: v = s/t. Jednostką SI jest metr na sekundę.",
+        "Geografia • Skala mapy" to "Skala 1:n oznacza, że jedna jednostka na mapie odpowiada n takim samym jednostkom w terenie.",
+        "Historia • Rozbiory Polski" to "Rozbiory były procesem stopniowego podziału terytorium Rzeczypospolitej przez sąsiednie mocarstwa w XVIII wieku.",
+        "Historia • Konstytucja 3 maja" to "Ustawa z 1791 roku reformowała ustrój Rzeczypospolitej i była próbą wzmocnienia państwa.",
+        "Biologia • Komórka" to "Komórka jest podstawową jednostką budowy i funkcjonowania organizmów. Różne organella pełnią wyspecjalizowane funkcje.",
+        "Język polski • Środki stylistyczne" to "Metafora, porównanie, epitet i personifikacja służą budowaniu obrazowości i znaczeń tekstu.",
+        "Angielski • Past Simple" to "Past Simple opisuje zakończone zdarzenia w przeszłości. W zdaniach twierdzących regularne czasowniki zwykle otrzymują końcówkę -ed."
+    )
+    var selected by remember { mutableIntStateOf(0) }
+    var answer by remember { mutableStateOf("") }
+    var feedback by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text("Learning",style=MaterialTheme.typography.headlineMedium)
+        Text("Kursy startowe dla szkoły podstawowej. Wybierz lekcję, przeczytaj wyjaśnienie i sprawdź zrozumienie z CORE.")
+        lessons.forEachIndexed{index,lesson->FilterChip(selected=selected==index,onClick={selected=index;feedback=null;answer=""},label={Text(lesson.first)})}
+        Card { Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text(lessons[selected].first,style=MaterialTheme.typography.titleLarge)
+            Text(lessons[selected].second)
+        } }
+        OutlinedTextField(answer,{answer=it;feedback=null},Modifier.fillMaxWidth(),label={Text("Wyjaśnij własnymi słowami")},minLines=3)
+        Button(enabled=answer.isNotBlank()&&!busy,onClick={
+            busy=true;feedback=null
+            scope.launch{
+                try{
+                    feedback=repo.askStandalone("Jesteś cierpliwym nauczycielem dla ucznia klasy 7. Lekcja: ${lessons[selected].first}. Materiał: ${lessons[selected].second}. Oceń odpowiedź ucznia: $answer. Wskaż, co jest poprawne, co wymaga poprawy, i podaj krótkie wyjaśnienie. Nie wystawiaj oceny szkolnej i nie wymyślaj błędów.",model)
+                } catch(e:Exception){feedback=e.message ?: "Nie udało się sprawdzić odpowiedzi."}
+                busy=false
+            }
+        },modifier=Modifier.fillMaxWidth()){Text(if(busy)"CORE analizuje odpowiedź…" else "Sprawdź odpowiedź z CORE")}
+        if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        feedback?.let{Card{Text(it,Modifier.padding(14.dp))}}
+        TextButton(onClick={repo.db.addReviewCard("Wyjaśnij: ${lessons[selected].first}",lessons[selected].second)}){Text("Dodaj temat do powtórek")}
+    }
+}
+
+@Composable
 fun ReviewScreen(repo: AscendRepository) {
     val scope= rememberCoroutineScope()
     var cards by remember { mutableStateOf(repo.db.dueReviewCards()) }
