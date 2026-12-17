@@ -19,6 +19,7 @@ class AscendRepository(context: Context) {
         message: String,
         model: String,
         userInstructions: String = "",
+        conversationId: Long,
         onDelta: (String) -> Unit = {}
     ): String {
         val key = secrets.apiKey() ?: throw IllegalStateException("Dodaj klucz OpenRouter w Ustawieniach.")
@@ -29,7 +30,7 @@ class AscendRepository(context: Context) {
         val history = withContext(Dispatchers.IO) {
             val selected = mutableListOf<Pair<String, String>>()
             var budget = 48_000
-            db.chat().asReversed().take(24).forEach { item ->
+            db.chat(conversationId).asReversed().take(24).forEach { item ->
                 if (budget > 0) {
                     val content = item.message.take(budget)
                     if (content.isNotBlank()) {
