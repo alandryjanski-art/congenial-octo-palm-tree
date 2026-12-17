@@ -33,6 +33,7 @@ fun ResearchScreen(repo: AscendRepository) {
     var results by remember { mutableStateOf(emptyList<com.ascend.app.research.ResearchResult>()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var savedNotes by remember { mutableStateOf(repo.db.notes()) }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("Research",style=MaterialTheme.typography.headlineMedium)
         Text("Wyszukiwanie w Wikipedii jest punktem startowym. Weryfikuj informacje w źródłach pierwotnych.")
@@ -53,16 +54,16 @@ fun ResearchScreen(repo: AscendRepository) {
                     Text(item.summary)
                     Text(item.url,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
                     TextButton(onClick={context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(item.url)))}){Text("Otwórz źródło")}
-                    TextButton(onClick={scope.launch(Dispatchers.IO){repo.db.addNote(item.title,item.summary,item.url)}}){Text("Zapisz w notatkach")}
+                    TextButton(onClick={scope.launch(Dispatchers.IO){repo.db.addNote(item.title,item.summary,item.url);savedNotes=repo.db.notes()}}){Text("Zapisz w notatkach")}
                 } }
             }
             item { Text("Zapisane notatki",style=MaterialTheme.typography.titleMedium) }
-            items(repo.db.notes(),key={it.id}) { note ->
+            items(savedNotes,key={it.id}) { note ->
                 Card { Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Text(note.title,style=MaterialTheme.typography.titleSmall)
                     Text(note.body,maxLines=4)
                     Text(note.url,style=MaterialTheme.typography.labelSmall)
-                    TextButton(onClick={scope.launch(Dispatchers.IO){repo.db.deleteNote(note.id)}}){Text("Usuń notatkę")}
+                    TextButton(onClick={scope.launch(Dispatchers.IO){repo.db.deleteNote(note.id);savedNotes=repo.db.notes()}}){Text("Usuń notatkę")}
                 } }
             }
         }
