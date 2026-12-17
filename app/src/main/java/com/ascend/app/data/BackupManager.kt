@@ -17,7 +17,7 @@ object BackupManager {
         return root.toString(2)
     }
 
-    fun import(db: AscendDatabase, memory: CoreMemoryStore, json: String): Int {
+    fun restore(db: AscendDatabase, memory: CoreMemoryStore, json: String): Int {
         val root=JSONObject(json)
         require(root.optString("format")=="ASCEND_BACKUP") { "Nieprawidłowy plik kopii ASCEND." }
         val sql=db.writableDatabase
