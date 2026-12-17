@@ -222,7 +222,7 @@ private fun AscendApp() {
                                         Header("Ustawienia", "Klucz API jest szyfrowany lokalnie przez Android Keystore.")
                                         OutlinedTextField(apiKeyInput,{apiKeyInput=it},Modifier.fillMaxWidth(),label={Text("Klucz OpenRouter")},singleLine=true,visualTransformation=PasswordVisualTransformation())
                                         OutlinedTextField(model,{model=it},Modifier.fillMaxWidth(),label={Text("Identyfikator modelu")},singleLine=true)
-                                        Button(onClick={if(apiKeyInput.isNotBlank()) repo.secrets.saveApiKey(apiKeyInput);preferences.saveModel(model);apiKeyInput="";status="Zapisano ustawienia lokalnie."}) { Text("Zapisz ustawienia") }
+                                        Button(enabled=model.isNotBlank(),onClick={if(apiKeyInput.isNotBlank()) repo.secrets.saveApiKey(apiKeyInput);preferences.saveModel(model);apiKeyInput="";status="Zapisano ustawienia lokalnie."}) { Text("Zapisz ustawienia") }
                                         Text("Klucza nie wpisuj do GitHuba ani do rozmowy. W razie błędu sprawdź dostępność modelu i limit dostawcy.",style=MaterialTheme.typography.bodySmall)
                                         TextButton(onClick={repo.secrets.saveApiKey("");status="Usunięto zapisany klucz."}) { Text("Usuń zapisany klucz") }
                                         TextButton(onClick={scope.launch(Dispatchers.IO){repo.db.clearChat();refresh()}}) { Text("Wyczyść historię CORE") }
