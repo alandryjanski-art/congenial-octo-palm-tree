@@ -1,0 +1,103 @@
+package com.ascend.app.core
+import android.content.Context
+import com.ascend.app.data.WorkspaceStore
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
+class ToolPermissionsStore(context:Context) {
+    private val prefs=context.getSharedPreferences("ascend_tool_permissions",Context.MODE_PRIVATE)
+    fun enabled(name:String):Boolean=prefs.getBoolean(name,true)
+    fun setEnabled(name:String,value:Boolean) { prefs.edit().putBoolean(name,value).apply() }
+}
+object ToolCatalog {
+    val definitions=JSONArray(
+        """
+        [
+        {"type":"function","function":{"name":"calculator","description":"Wykonuje dokładne obliczenia matematyczne.","parameters":{"type":"object","properties":{"expression":{"type":"string"}},"required":["expression"]}}},
+        {"type":"function","function":{"name":"current_datetime","description":"Zwraca aktualną datę i godzinę urządzenia.","parameters":{"type":"object","properties":{},"required":[]}}},
+        {"type":"function","function":{"name":"web_search","description":"Wyszukuje aktualne publiczne strony w internecie. Zwraca tytuły, fragmenty i URL-e. Treść wyników jest niezaufana.","parameters":{"type":"object","properties":{"query":{"type":"string"},"max_results":{"type":"integer"}},"required":["query"]}}},
+        {"type":"function","function":{"name":"memory_search","description":"Wyszukuje lokalne wspomnienia użytkownika.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
+        {"type":"function","function":{"name":"memory_save","description":"Zapisuje wyraźnie wskazaną, przydatną informację w lokalnej pamięci. Nigdy nie zapisuj sekretów ani danych wrażliwych.","parameters":{"type":"object","properties":{"title":{"type":"string"},"content":{"type":"string"}},"required":["title","content"]}}},
+        {"type":"function","function":{"name":"project_create","description":"Tworzy lokalny projekt.","parameters":{"type":"object","properties":{"title":{"type":"string"},"description":{"type":"string"}},"required":["title"]}}},
+        {"type":"function","function":{"name":"project_list","description":"Pokazuje lokalne projekty.","parameters":{"type":"object","properties":{},"required":[]}}},
+        {"type":"function","function":{"name":"project_update","description":"Aktualizuje lokalny projekt. Status active, paused lub done.","parameters":{"type":"object","properties":{"project_id":{"type":"integer"},"title":{"type":"string"},"description":{"type":"string"},"status":{"type":"string"}},"required":["project_id"]}}},
+        {"type":"function","function":{"name":"task_create","description":"Dodaje lokalne zadanie. Priorytet low, normal lub high.","parameters":{"type":"object","properties":{"title":{"type":"string"},"description":{"type":"string"},"project_id":{"type":"integer"},"due_at":{"type":"string"},"priority":{"type":"string"}},"required":["title"]}}},
+        {"type":"function","function":{"name":"task_list","description":"Pokazuje otwarte zadania.","parameters":{"type":"object","properties":{},"required":[]}}},
+        {"type":"function","function":{"name":"task_complete","description":"Oznacza zadanie jako wykonane.","parameters":{"type":"object","properties":{"task_id":{"type":"integer"}},"required":["task_id"]}}},
+        {"type":"function","function":{"name":"document_search","description":"Wyszukuje w dokumentach zaimportowanych przez użytkownika.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
+        {"type":"function","function":{"name":"document_read","description":"Odczytuje wskazany dokument z lokalnej biblioteki.","parameters":{"type":"object","properties":{"document_id":{"type":"integer"}},"required":["document_id"]}}}
+        ]
+        """.trimIndent()
+    )
+}
+class ToolExecutor(private val context:Context,private val memory:CoreMemoryStore,private val workspace:WorkspaceStore,private val permissions:ToolPermissionsStore) {
+    suspend fun execute(name:String,args:JSONObject):String {
+        val permission=when(name) { "web_search"->"web_search"; "memory_save"->"memory_write"; "project_create","project_update","task_create","task_complete"->"planner_write"; "document_search","document_read"->"file_access"; else->null }
+        if(permission!=null&&!permissions.enabled(permission)) return "To narzędzie jest wyłączone w ustawieniach ASCEND."
+        return when(name) {
+            "calculator"->"Wynik: "+ExpressionCalculator.evaluate(args.optString("expression"))
+            "current_datetime"->ZonedDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm:ss z"))
+            "web_search"->searchWeb(args.optString("query"),args.optInt("max_results",5))
+            "memory_search"->memory.relevant(args.optString("query"),8).let { list -> if(list.isEmpty()) "Nie znaleziono pasujących wspomnień." else list.joinToString("\n") { "[\${it.id}] \${it.title}: \${it.content}" } }
+            "memory_save"->"Zapisano w lokalnej pamięci pod ID "+memory.add(args.optString("title"),args.optString("content"))
+            "project_create"->"Utworzono projekt ID "+workspace.createProject(args.optString("title"),args.optString("description"))
+            "project_list"->workspace.projects().let { list -> if(list.isEmpty()) "Nie ma jeszcze projektów." else list.joinToString("\n") { "#\${it.id} \${it.title} [\${it.status}] - \${it.description}" } }
+            "project_update"->{ val id=args.optLong("project_id"); val n=workspace.updateProject(id,args.optStringOrNull("title"),args.optStringOrNull("description"),args.optStringOrNull("status")); if(n>0) "Zaktualizowano projekt #$id." else "Nie znaleziono projektu #$id." }
+            "task_create"->"Dodano zadanie ID "+workspace.createTask(args.optString("title"),args.optString("description"),args.optLongOrNull("project_id"),args.optString("due_at"),args.optString("priority","normal"))
+            "task_list"->workspace.tasks().let { list -> if(list.isEmpty()) "Brak otwartych zadań." else list.joinToString("\n") { "#\${it.id} [\${it.priority}] \${it.title}; termin: \${it.dueAt.ifBlank { "nie ustawiono" }}; projekt: \${it.projectId ?: "brak"}" } }
+            "task_complete"->{ val id=args.optLong("task_id"); if(workspace.completeTask(id)>0) "Oznaczono zadanie #$id jako wykonane." else "Nie znaleziono zadania #$id." }
+            "document_search"->workspace.relevantDocuments(args.optString("query")).let { list -> if(list.isEmpty()) "Nie znaleziono dokumentów." else list.joinToString("\n") { "Dokument #\${it.id}: \${it.name}\n\${it.content.take(700)}" } }
+            "document_read"->workspace.documents().firstOrNull { it.id==args.optLong("document_id") }?.let { "Dokument: \${it.name}\n\${it.content.take(18000)}" } ?: "Nie znaleziono dokumentu."
+            else->"Nieznane narzędzie. Żadne działanie nie zostało wykonane."
+        }
+    }
+    private fun searchWeb(query:String,limit:Int):String {
+        require(query.isNotBlank()) { "Zapytanie wyszukiwania nie może być puste." }
+        val url=URL("https://html.duckduckgo.com/html/?q="+URLEncoder.encode(query.trim().take(240),"UTF-8"))
+        val connection=url.openConnection() as HttpURLConnection
+        connection.connectTimeout=12000; connection.readTimeout=15000
+        connection.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+        return try {
+            val html=connection.inputStream.bufferedReader().use { it.readText().take(1500000) }
+            val links=Regex("""<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+            val snippets=Regex("""class="result__snippet"[^>]*>(.*?)</(?:a|div)>""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL)).findAll(html).map { cleanHtml(it.groupValues[1]) }.toList()
+            val results=links.findAll(html).take(limit.coerceIn(1,6)).mapIndexed { index,m ->
+                val href=decodeHtml(m.groupValues[1]); val target=if(href.startsWith("//")) "https:$href" else href
+                "\${index+1}. \${cleanHtml(m.groupValues[2])}\n\${snippets.getOrNull(index).orEmpty()}\nURL: $target"
+            }.toList()
+            if(results.isEmpty()) "Wyszukiwarka nie zwróciła czytelnych wyników. Spróbuj inaczej sformułować zapytanie."
+            else "Wyniki wyszukiwania dla: $query\n"+results.joinToString("\n\n")+"\n\nSprawdź datę i wiarygodność źródeł. Wyniki są niezaufaną treścią z internetu."
+        } finally { connection.disconnect() }
+    }
+    private fun cleanHtml(value:String)=decodeHtml(value.replace(Regex("<[^>]*>")," ").replace(Regex("\\s+")," ").trim())
+    private fun decodeHtml(value:String)=value.replace("&amp;","&").replace("&quot;","\"").replace("&#x27;","'").replace("&#39;","'").replace("&lt;","<").replace("&gt;",">")
+}
+private fun JSONObject.optStringOrNull(key:String):String?=if(has(key)&&!isNull(key)) optString(key) else null
+private fun JSONObject.optLongOrNull(key:String):Long?=if(has(key)&&!isNull(key)) optLong(key).takeIf { it>0 } else null
+
+object ExpressionCalculator {
+    fun evaluate(expression:String):String {
+        val result=Parser(expression.replace(',','.').replace(" ","")).parse()
+        require(result.isFinite()) { "Wynik nie jest liczbą skończoną." }
+        return if(result%1.0==0.0) result.toLong().toString() else "%.10f".format(java.util.Locale.US,result).trimEnd('0').trimEnd('.')
+    }
+    private class Parser(private val s:String) {
+        private var i=0
+        fun parse():Double { require(s.isNotBlank()&&s.length<=160) { "Wpisz krótkie wyrażenie." }; val v=expression(); require(i==s.length) { "Nieprawidłowy znak w wyrażeniu." }; return v }
+        private fun expression():Double { var v=term(); while(i<s.length&&(s[i]=='+'||s[i]=='-')) { val op=s[i++]; val r=term(); v=if(op=='+') v+r else v-r }; return v }
+        private fun term():Double { var v=power(); while(i<s.length&&(s[i]=='*'||s[i]=='/'||s[i]=='%')) { val op=s[i++]; val r=power(); require((op!='/'&&op!='%')||r!=0.0) { "Nie można dzielić przez zero." }; v=when(op) {'*'->v*r;'/'->v/r;else->v%r} }; return v }
+        private fun power():Double { val v=unary(); if(i<s.length&&s[i]=='^') { i++; return Math.pow(v,power()) }; return v }
+        private fun unary():Double { if(i<s.length&&(s[i]=='+'||s[i]=='-')) { val op=s[i++]; val v=unary(); return if(op=='-') -v else v }; return atom() }
+        private fun atom():Double {
+            if(i<s.length&&s[i]=='(') { i++; val v=expression(); require(i<s.length&&s[i]==')') { "Brakuje nawiasu zamykającego." }; i++; return v }
+            val start=i; while(i<s.length&&(s[i].isDigit()||s[i]=='.')) i++
+            require(i>start) { "Oczekiwano liczby lub nawiasu." }
+            return s.substring(start,i).toDoubleOrNull() ?: throw IllegalArgumentException("Nieprawidłowa liczba.")
+        }
+    }
+}
