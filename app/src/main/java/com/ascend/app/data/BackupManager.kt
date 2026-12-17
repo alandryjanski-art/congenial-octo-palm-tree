@@ -7,9 +7,9 @@ import org.json.JSONObject
 
 object BackupManager {
     fun export(db: AscendDatabase, memory: CoreMemoryStore): String {
-        val root=JSONObject().put("format","ASCEND_BACKUP").put("schemaVersion",2).put("exportedAt",System.currentTimeMillis())
+        val root=JSONObject().put("format","ASCEND_BACKUP").put("schemaVersion",3).put("exportedAt",System.currentTimeMillis())
         root.put("tasks",JSONArray().apply{db.tasks().forEach{put(JSONObject().put("title",it.title).put("detail",it.detail).put("due",it.due).put("done",it.done))}})
-        root.put("projects",JSONArray().apply{db.projects().forEach{p->put(JSONObject().put("title",p.title).put("detail",p.detail).put("progress",p.progress).put("milestones",JSONArray().apply{db.milestones(p.id).forEach{m->put(JSONObject().put("title",m.title).put("detail",m.detail).put("due",m.due).put("done",m.done))}}))}})
+        root.put("projects",JSONArray().apply{db.projects().forEach{p->put(JSONObject().put("title",p.title).put("detail",p.detail).put("progress",p.progress).put("milestones",JSONArray().apply{db.milestones(p.id).forEach{m->put(JSONObject().put("title",m.title).put("detail",m.detail).put("due",m.due).put("done",m.done).put("dependsOnIndex",MilestoneBackupLinks.dependencyIndex(db.milestones(p.id),m.dependsOn)))}}))}})
         root.put("notes",JSONArray().apply{db.notes().forEach{put(JSONObject().put("title",it.title).put("body",it.body).put("url",it.url).put("created",it.created))}})
         root.put("reviewCards",JSONArray().apply{db.allReviewCards().forEach{put(JSONObject().put("prompt",it.prompt).put("answer",it.answer).put("intervalDays",it.intervalDays).put("ease",it.ease).put("repetitions",it.repetitions).put("dueAt",it.dueAt))}})
         root.put("chat",JSONArray().apply{db.chat().forEach{put(JSONObject().put("role",it.role).put("message",it.message).put("created",it.created))}})
@@ -30,7 +30,13 @@ object BackupManager {
             for(i in 0 until projects.length()){
                 val o=projects.getJSONObject(i);val id=sql.insertOrThrow("projects",null,ContentValues().apply{put("title",o.optString("title"));put("detail",o.optString("detail"));put("progress",o.optInt("progress").coerceIn(0,100))});count++
                 val milestones=o.optJSONArray("milestones") ?: JSONArray()
-                for(j in 0 until milestones.length()){val m=milestones.getJSONObject(j);sql.insertOrThrow("milestones",null,ContentValues().apply{put("project_id",id);put("title",m.optString("title"));put("detail",m.optString("detail"));put("due",m.optString("due"));put("done",if(m.optBoolean("done"))1 else 0)});count++}
+                val insertedIds=mutableListOf<Long>()
+                for(j in 0 until milestones.length()){val m=milestones.getJSONObject(j);val milestoneId=sql.insertOrThrow("milestones",null,ContentValues().apply{put("project_id",id);put("title",m.optString("title"));put("detail",m.optString("detail"));put("due",m.optString("due"));put("done",if(m.optBoolean("done"))1 else 0)});insertedIds+=milestoneId;count++}
+                for(j in 0 until milestones.length()){
+                    val dependencyIndex=milestones.getJSONObject(j).optInt("dependsOnIndex",-1).takeIf{it>=0}
+                    val dependencyId=MilestoneBackupLinks.resolveDependencyId(insertedIds,dependencyIndex,j)
+                    if(dependencyId!=null) sql.update("milestones",ContentValues().apply{put("depends_on",dependencyId)},"id=?",arrayOf(insertedIds[j].toString()))
+                }
             }
             val notes=root.optJSONArray("notes") ?: JSONArray()
             for(i in 0 until notes.length()){val o=notes.getJSONObject(i);sql.insertOrThrow("notes",null,ContentValues().apply{put("title",o.optString("title"));put("body",o.optString("body"));put("url",o.optString("url"));put("created",o.optLong("created",System.currentTimeMillis()))});count++}
