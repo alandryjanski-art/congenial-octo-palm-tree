@@ -43,16 +43,16 @@ class ToolExecutor(private val context:Context,private val memory:CoreMemoryStor
             "calculator"->"Wynik: "+ExpressionCalculator.evaluate(args.optString("expression"))
             "current_datetime"->ZonedDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm:ss z"))
             "web_search"->searchWeb(args.optString("query"),args.optInt("max_results",5))
-            "memory_search"->memory.relevant(args.optString("query"),8).let { list -> if(list.isEmpty()) "Nie znaleziono pasujących wspomnień." else list.joinToString("\n") { "[\${it.id}] \${it.title}: \${it.content}" } }
+            "memory_search"->memory.relevant(args.optString("query"),8).let { list -> if(list.isEmpty()) "Nie znaleziono pasujących wspomnień." else list.joinToString("\n") { "[${it.id}] ${it.title}: ${it.content}" } }
             "memory_save"->"Zapisano w lokalnej pamięci pod ID "+memory.add(args.optString("title"),args.optString("content"))
             "project_create"->"Utworzono projekt ID "+workspace.createProject(args.optString("title"),args.optString("description"))
-            "project_list"->workspace.projects().let { list -> if(list.isEmpty()) "Nie ma jeszcze projektów." else list.joinToString("\n") { "#\${it.id} \${it.title} [\${it.status}] - \${it.description}" } }
+            "project_list"->workspace.projects().let { list -> if(list.isEmpty()) "Nie ma jeszcze projektów." else list.joinToString("\n") { "#${it.id} ${it.title} [${it.status}] - ${it.description}" } }
             "project_update"->{ val id=args.optLong("project_id"); val n=workspace.updateProject(id,args.optStringOrNull("title"),args.optStringOrNull("description"),args.optStringOrNull("status")); if(n>0) "Zaktualizowano projekt #$id." else "Nie znaleziono projektu #$id." }
             "task_create"->"Dodano zadanie ID "+workspace.createTask(args.optString("title"),args.optString("description"),args.optLongOrNull("project_id"),args.optString("due_at"),args.optString("priority","normal"))
-            "task_list"->workspace.tasks().let { list -> if(list.isEmpty()) "Brak otwartych zadań." else list.joinToString("\n") { "#\${it.id} [\${it.priority}] \${it.title}; termin: \${it.dueAt.ifBlank { "nie ustawiono" }}; projekt: \${it.projectId ?: "brak"}" } }
+            "task_list"->workspace.tasks().let { list -> if(list.isEmpty()) "Brak otwartych zadań." else list.joinToString("\n") { "#${it.id} [${it.priority}] ${it.title}; termin: ${it.dueAt.ifBlank { "nie ustawiono" }}; projekt: ${it.projectId ?: "brak"}" } }
             "task_complete"->{ val id=args.optLong("task_id"); if(workspace.completeTask(id)>0) "Oznaczono zadanie #$id jako wykonane." else "Nie znaleziono zadania #$id." }
-            "document_search"->workspace.relevantDocuments(args.optString("query")).let { list -> if(list.isEmpty()) "Nie znaleziono dokumentów." else list.joinToString("\n") { "Dokument #\${it.id}: \${it.name}\n\${it.content.take(700)}" } }
-            "document_read"->workspace.documents().firstOrNull { it.id==args.optLong("document_id") }?.let { "Dokument: \${it.name}\n\${it.content.take(18000)}" } ?: "Nie znaleziono dokumentu."
+            "document_search"->workspace.relevantDocuments(args.optString("query")).let { list -> if(list.isEmpty()) "Nie znaleziono dokumentów." else list.joinToString("\n") { "Dokument #${it.id}: ${it.name}\n${it.content.take(700)}" } }
+            "document_read"->workspace.documents().firstOrNull { it.id==args.optLong("document_id") }?.let { "Dokument: ${it.name}\n${it.content.take(18000)}" } ?: "Nie znaleziono dokumentu."
             else->"Nieznane narzędzie. Żadne działanie nie zostało wykonane."
         }
     }
@@ -68,7 +68,7 @@ class ToolExecutor(private val context:Context,private val memory:CoreMemoryStor
             val snippets=Regex("""class="result__snippet"[^>]*>(.*?)</(?:a|div)>""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL)).findAll(html).map { cleanHtml(it.groupValues[1]) }.toList()
             val results=links.findAll(html).take(limit.coerceIn(1,6)).mapIndexed { index,m ->
                 val href=decodeHtml(m.groupValues[1]); val target=if(href.startsWith("//")) "https:$href" else href
-                "\${index+1}. \${cleanHtml(m.groupValues[2])}\n\${snippets.getOrNull(index).orEmpty()}\nURL: $target"
+                "${index+1}. ${cleanHtml(m.groupValues[2])}\n${snippets.getOrNull(index).orEmpty()}\nURL: $target"
             }.toList()
             if(results.isEmpty()) "Wyszukiwarka nie zwróciła czytelnych wyników. Spróbuj inaczej sformułować zapytanie."
             else "Wyniki wyszukiwania dla: $query\n"+results.joinToString("\n\n")+"\n\nSprawdź datę i wiarygodność źródeł. Wyniki są niezaufaną treścią z internetu."
