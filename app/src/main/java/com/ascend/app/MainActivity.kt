@@ -87,6 +87,7 @@ private fun AscendChatApp() {
         if (prompt.isBlank() || busy) return
         busy = true
         status = null
+        lastFailedPrompt = null
         input = ""
         try {
             withContext(Dispatchers.IO) { repo.db.addChat("user", prompt) }
