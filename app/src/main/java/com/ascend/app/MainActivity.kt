@@ -53,7 +53,7 @@ private fun AscendApp() {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var model by remember { mutableStateOf("openai/gpt-4o-mini") }
-    var showAdd by remember { mutableStateOf(false) }
+    var showAdd by remember { mutableStateOf(false) }\n    var showMilestoneAdd by remember { mutableStateOf(false) }\n    var milestoneProjectId by remember { mutableStateOf(0L) }\n    var milestoneDependency by remember { mutableStateOf<Long?>(null) }
     var addTitle by remember { mutableStateOf("") }
     var addDetail by remember { mutableStateOf("") }
     var addDue by remember { mutableStateOf("") }
@@ -161,17 +161,12 @@ private fun AscendApp() {
                     Tab.MORE -> {
                         Header("Więcej", "Dodatkowe narzędzia ASCEND.")
                         LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                            item { Button(onClick={subpage="Research"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Search,null); Text("  Research i notatki") } }
+                            item { Button(onClick={subpage="Research"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Search,null); Text("  Research i notatki") } }\n                            item { Button(onClick={subpage="Pamięć"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Psychology,null); Text("  Pamięć CORE") } }\n                            item { Button(onClick={subpage="Powtórki"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Replay,null); Text("  Powtórki i fiszki") } }\n                            item { Button(onClick={subpage="Kopie zapasowe"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Backup,null); Text("  Kopie zapasowe") } }
                             item { Button(onClick={subpage="Rada Historyczna"},Modifier.fillMaxWidth()) { Icon(Icons.Default.AccountBalance,null); Text("  Rada Historyczna") } }
                             item { Button(onClick={subpage="Ustawienia"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Settings,null); Text("  Ustawienia AI i bezpieczeństwo") } }
                             item {
                                 when(subpage) {
-                                    "Research" -> {
-                                        Header("Research", "Zapisuj własne notatki i adresy źródeł. Automatyczne wyszukiwanie online będzie osobną integracją.")
-                                        Button(onClick={showAdd=true; addTitle=""; addDetail=""; addDue=""}) { Text("Dodaj notatkę / źródło") }
-                                        notes.forEach { note -> Card { Column(Modifier.padding(12.dp)) { Text(note.title,fontWeight=FontWeight.Bold); Text(note.body); if(note.url.isNotBlank()) Text(note.url,color=MaterialTheme.colorScheme.primary); TextButton(onClick={scope.launch(Dispatchers.IO){repo.db.deleteNote(note.id);refresh()}}) { Text("Usuń") } } } }
-                                    }
-                                    "Rada Historyczna" -> {
+                                    "Research" -> ResearchScreen(repo)\n                                    "Pamięć" -> MemoryScreen(repo)\n                                    "Powtórki" -> ReviewScreen(repo)\n                                    "Kopie zapasowe" -> BackupScreen(repo)\n                                    "Rada Historyczna" -> {
                                         Header("Rada Historyczna", "Wybierz perspektywę. To współczesna rekonstrukcja poglądów, nie autentyczne wypowiedzi.")
                                         val people=listOf("Józef Piłsudski","Marek Aureliusz","Leonardo da Vinci","Niccolò Machiavelli","Benjamin Franklin","Winston Churchill","Maria Skłodowska-Curie","Mikołaj Kopernik")
                                         people.forEach { name -> FilterChip(selected=councilChoice==name,onClick={councilChoice=name},label={Text(name)}) }
@@ -195,6 +190,16 @@ private fun AscendApp() {
                 }
             }
         }
+    }
+
+    if(showMilestoneAdd) {
+        var title by remember { mutableStateOf("") }
+        var detail by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest={showMilestoneAdd=false},title={Text("Nowy etap projektu")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            OutlinedTextField(title,{title=it},label={Text("Nazwa etapu")})
+            OutlinedTextField(detail,{detail=it},label={Text("Opis")})
+            Text(if(milestoneDependency==null) "Brak zależności" else "Nowy etap będzie zależny od poprzedniego etapu.")
+        }},confirmButton={TextButton(enabled=title.isNotBlank(),onClick={repo.db.addMilestone(milestoneProjectId,title,detail,dependsOn=milestoneDependency);showMilestoneAdd=false;refresh()}){Text("Dodaj")}},dismissButton={TextButton(onClick={showMilestoneAdd=false}){Text("Anuluj")}})
     }
 
     if(showAdd) {
