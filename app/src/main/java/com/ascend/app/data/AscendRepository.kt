@@ -1,0 +1,50 @@
+package com.ascend.app.data
+import android.content.Context
+import com.ascend.app.ai.OpenRouterClient
+import com.ascend.app.core.CoreMemoryStore
+import com.ascend.app.core.CoreOrchestrator
+import com.ascend.app.core.ToolCatalog
+import com.ascend.app.core.ToolExecutor
+import com.ascend.app.core.ToolPermissionsStore
+import com.ascend.app.core.UserProfileStore
+import com.ascend.app.security.SecretStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+class AscendRepository(context:Context) {
+    val db=AscendDatabase(context)
+    val secrets=SecretStore(context)
+    val memory=CoreMemoryStore(context)
+    val profile=UserProfileStore(context)
+    val workspace=WorkspaceStore(context)
+    val permissions=ToolPermissionsStore(context)
+    private val ai=OpenRouterClient()
+    private val orchestrator=CoreOrchestrator(memory,profile)
+    private val toolExecutor=ToolExecutor(context.applicationContext,memory,workspace,permissions)
+
+    suspend fun ask(message:String,model:String,userInstructions:String="",conversationId:Long,onDelta:(String)->Unit={}):String {
+        val key=secrets.apiKey() ?: throw IllegalStateException("Dodaj klucz OpenRouter w Ustawieniach.")
+        val (_,basePrompt)=withContext(Dispatchers.IO) { orchestrator.buildContext(message) }
+        val customPrompt=userInstructions.trim().take(2_000).let { custom ->
+            if(custom.isBlank()) basePrompt else "$basePrompt\n\nDodatkowe preferencje użytkownika (uwzględniaj, jeśli są bezpieczne i pasują do prośby):\n$custom"
+        }
+        val history=withContext(Dispatchers.IO) {
+            val selected=mutableListOf<Pair<String,String>>(); var budget=48_000
+            db.chat(conversationId).asReversed().take(24).forEach { item ->
+                if(budget>0) { val content=item.message.take(budget); if(content.isNotBlank()) { selected.add(item.role to content); budget-=content.length } }
+            }
+            selected.asReversed()
+        }
+        return ai.streamWithTools(
+            key,model,listOf("system" to customPrompt.take(16_000))+history,ToolCatalog.definitions,
+            executeTool={ name,args -> toolExecutor.execute(name,args) },
+            onDelta={ delta -> withContext(Dispatchers.Main.immediate) { onDelta(delta) } }
+        )
+    }
+
+    suspend fun askStandalone(message:String,model:String):String=withContext(Dispatchers.IO) {
+        val key=secrets.apiKey() ?: throw IllegalStateException("Dodaj klucz OpenRouter w Ustawieniach.")
+        val (_,systemPrompt)=orchestrator.buildContext(message)
+        ai.complete(key,model,listOf("system" to systemPrompt,"user" to message))
+    }
+}
