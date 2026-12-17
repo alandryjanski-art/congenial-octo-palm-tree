@@ -18,6 +18,16 @@ class AscendPreferences(context: Context) {
         prefs.edit().putString(KEY_MODEL, safe).apply()
     }
 
+    fun agentModel(agent: String): String =
+        prefs.getString("agent_model_${agent.lowercase()}", "").orEmpty()
+
+    fun modelForAgent(agent: String, fallback: String): String =
+        agentModel(agent).ifBlank { fallback }
+
+    fun saveAgentModel(agent: String, value: String) {
+        prefs.edit().putString("agent_model_${agent.lowercase()}", value.trim().take(180)).apply()
+    }
+
     fun instructions(): String = prefs.getString(KEY_INSTRUCTIONS, "") ?: ""
 
     fun saveInstructions(value: String) {

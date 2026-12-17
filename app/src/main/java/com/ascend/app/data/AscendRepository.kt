@@ -4,6 +4,7 @@ import com.ascend.app.ai.OpenRouterClient
 import com.ascend.app.core.CoreMemoryStore
 import com.ascend.app.core.CoreOrchestrator
 import com.ascend.app.core.ToolCatalog
+import com.ascend.app.core.ModelRouter
 import com.ascend.app.core.ToolExecutor
 import com.ascend.app.core.ToolPermissionsStore
 import com.ascend.app.core.UserProfileStore
@@ -16,6 +17,7 @@ class AscendRepository(context:Context) {
     val secrets=SecretStore(context)
     val memory=CoreMemoryStore(context)
     val profile=UserProfileStore(context)
+    val preferences=AscendPreferences(context)
     val workspace=WorkspaceStore(context)
     val permissions=ToolPermissionsStore(context)
     private val ai=OpenRouterClient()
@@ -24,7 +26,8 @@ class AscendRepository(context:Context) {
 
     suspend fun ask(message:String,model:String,userInstructions:String="",conversationId:Long,onDelta:(String)->Unit={}):String {
         val key=secrets.apiKey() ?: throw IllegalStateException("Dodaj klucz OpenRouter w Ustawieniach.")
-        val (_,basePrompt)=withContext(Dispatchers.IO) { orchestrator.buildContext(message) }
+        val (decision,basePrompt)=withContext(Dispatchers.IO) { orchestrator.buildContext(message) }
+        val selectedModel=ModelRouter.select(decision.agent,model,preferences)
         val customPrompt=userInstructions.trim().take(2_000).let { custom ->
             if(custom.isBlank()) basePrompt else "$basePrompt\n\nDodatkowe preferencje użytkownika (uwzględniaj, jeśli są bezpieczne i pasują do prośby):\n$custom"
         }
@@ -36,7 +39,7 @@ class AscendRepository(context:Context) {
             selected.asReversed()
         }
         return ai.streamWithTools(
-            key,model,listOf("system" to customPrompt.take(16_000))+history,ToolCatalog.definitions,
+            key,selectedModel,listOf("system" to customPrompt.take(16_000))+history,ToolCatalog.definitions,
             executeTool={ name,args -> toolExecutor.execute(name,args) },
             onDelta={ delta -> withContext(Dispatchers.Main.immediate) { onDelta(delta) } }
         )

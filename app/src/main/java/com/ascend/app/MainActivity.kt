@@ -36,6 +36,7 @@ import com.ascend.app.data.AscendPreferences
 import com.ascend.app.data.AscendRepository
 import com.ascend.app.data.ChatItem
 import com.ascend.app.data.ProjectItem
+import com.ascend.app.data.DocumentItem
 import com.ascend.app.data.TaskItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -67,6 +68,7 @@ private fun AscendChatApp() {
     var workspaceOpen by remember { mutableStateOf(false) }
     var projects by remember { mutableStateOf(emptyList<ProjectItem>()) }
     var tasks by remember { mutableStateOf(emptyList<TaskItem>()) }
+    var documents by remember { mutableStateOf(emptyList<DocumentItem>()) }
     var projectTitle by remember { mutableStateOf("") }
     var projectDescription by remember { mutableStateOf("") }
     var taskTitle by remember { mutableStateOf("") }
@@ -77,6 +79,9 @@ private fun AscendChatApp() {
     var input by remember { mutableStateOf("") }
     var model by remember { mutableStateOf(preferences.model()) }
     var instructions by remember { mutableStateOf(preferences.instructions()) }
+    var learningModel by remember { mutableStateOf(preferences.agentModel("LEARNING")) }
+    var researchModel by remember { mutableStateOf(preferences.agentModel("RESEARCH")) }
+    var analysisModel by remember { mutableStateOf(preferences.agentModel("ANALYSIS")) }
     var apiKeyInput by remember { mutableStateOf("") }
     var memoryTitle by remember { mutableStateOf("") }
     var memoryContent by remember { mutableStateOf("") }
@@ -109,7 +114,8 @@ private fun AscendChatApp() {
         scope.launch(Dispatchers.IO) {
             val loadedProjects = repo.workspace.projects()
             val loadedTasks = repo.workspace.tasks()
-            withContext(Dispatchers.Main) { projects = loadedProjects; tasks = loadedTasks }
+            val loadedDocuments = repo.workspace.documents()
+            withContext(Dispatchers.Main) { projects = loadedProjects; tasks = loadedTasks; documents = loadedDocuments }
         }
     }
 
@@ -494,7 +500,7 @@ private fun AscendChatApp() {
                         Spacer(Modifier.width(8.dp))
                         Text("Importuj dokument")
                     }
-                    repo.workspace.documents().forEach { document ->
+                    documents.forEach { document ->
                         Text("• " + document.name + " (ID " + document.id + ")", style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -601,6 +607,30 @@ private fun AscendChatApp() {
                         placeholder = { Text("Np. tłumacz prosto, zadawaj pytania i pomagaj mi myśleć samodzielnie.") }
                     )
                     Divider()
+                    Text("Automatyczny dobór modeli", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("Puste pole oznacza użycie głównego modelu. Wpisz identyfikatory modeli obsługujących tool calling.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = learningModel,
+                        onValueChange = { learningModel = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Model do nauki (opcjonalnie)") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = researchModel,
+                        onValueChange = { researchModel = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Model do researchu (opcjonalnie)") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = analysisModel,
+                        onValueChange = { analysisModel = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Model do analizy (opcjonalnie)") },
+                        singleLine = true
+                    )
+                    Divider()
                     Text("Uprawnienia narzędzi", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text("Wyłączaj możliwości, z których ASCEND nie ma korzystać. Zmiany zapisują się od razu.", style = MaterialTheme.typography.bodySmall)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -632,6 +662,9 @@ private fun AscendChatApp() {
                         if (apiKeyInput.isNotBlank()) repo.secrets.saveApiKey(apiKeyInput.trim())
                         preferences.saveModel(model)
                         preferences.saveInstructions(instructions)
+                        preferences.saveAgentModel("LEARNING", learningModel)
+                        preferences.saveAgentModel("RESEARCH", researchModel)
+                        preferences.saveAgentModel("ANALYSIS", analysisModel)
                         apiKeyInput = ""
                         status = "Ustawienia AI zapisane na tym urządzeniu."
                         settingsOpen = false
