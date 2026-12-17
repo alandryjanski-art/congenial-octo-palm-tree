@@ -1,14 +1,40 @@
 package com.ascend.app.data
 
+import android.content.ContentValues
 import org.json.JSONArray
 import org.json.JSONObject
 
 object BackupManager {
-    fun export(tasks: List<TaskItem>, projects: List<ProjectItem>, notes: List<NoteItem>): String {
-        val root = JSONObject().put("schemaVersion", 1).put("exportedAt", System.currentTimeMillis())
-        root.put("tasks", JSONArray().apply { tasks.forEach { put(JSONObject().put("title",it.title).put("detail",it.detail).put("due",it.due).put("done",it.done)) } })
-        root.put("projects", JSONArray().apply { projects.forEach { put(JSONObject().put("title",it.title).put("detail",it.detail).put("progress",it.progress)) } })
-        root.put("notes", JSONArray().apply { notes.forEach { put(JSONObject().put("title",it.title).put("body",it.body).put("url",it.url).put("created",it.created)) } })
+    fun export(db: AscendDatabase): String {
+        val root=JSONObject().put("format","ASCEND_BACKUP").put("schemaVersion",2).put("exportedAt",System.currentTimeMillis())
+        root.put("tasks",JSONArray().apply{db.tasks().forEach{put(JSONObject().put("title",it.title).put("detail",it.detail).put("due",it.due).put("done",it.done))}})
+        root.put("projects",JSONArray().apply{db.projects().forEach{p->put(JSONObject().put("title",p.title).put("detail",p.detail).put("progress",p.progress).put("milestones",JSONArray().apply{db.milestones(p.id).forEach{m->put(JSONObject().put("title",m.title).put("detail",m.detail).put("due",m.due).put("done",m.done))}}))}})
+        root.put("notes",JSONArray().apply{db.notes().forEach{put(JSONObject().put("title",it.title).put("body",it.body).put("url",it.url).put("created",it.created))}})
+        root.put("reviewCards",JSONArray().apply{db.allReviewCards().forEach{put(JSONObject().put("prompt",it.prompt).put("answer",it.answer).put("intervalDays",it.intervalDays).put("ease",it.ease).put("repetitions",it.repetitions).put("dueAt",it.dueAt))}})
         return root.toString(2)
+    }
+
+    fun import(db: AscendDatabase, json: String): Int {
+        val root=JSONObject(json)
+        require(root.optString("format")=="ASCEND_BACKUP") { "Nieprawidłowy plik kopii ASCEND." }
+        val sql=db.writableDatabase
+        var count=0
+        sql.beginTransaction()
+        try {
+            val tasks=root.optJSONArray("tasks") ?: JSONArray()
+            for(i in 0 until tasks.length()){val o=tasks.getJSONObject(i);sql.insertOrThrow("tasks",null,ContentValues().apply{put("title",o.optString("title"));put("detail",o.optString("detail"));put("due",o.optString("due"));put("done",if(o.optBoolean("done"))1 else 0)});count++}
+            val projects=root.optJSONArray("projects") ?: JSONArray()
+            for(i in 0 until projects.length()){
+                val o=projects.getJSONObject(i);val id=sql.insertOrThrow("projects",null,ContentValues().apply{put("title",o.optString("title"));put("detail",o.optString("detail"));put("progress",o.optInt("progress").coerceIn(0,100))});count++
+                val milestones=o.optJSONArray("milestones") ?: JSONArray()
+                for(j in 0 until milestones.length()){val m=milestones.getJSONObject(j);sql.insertOrThrow("milestones",null,ContentValues().apply{put("project_id",id);put("title",m.optString("title"));put("detail",m.optString("detail"));put("due",m.optString("due"));put("done",if(m.optBoolean("done"))1 else 0)});count++}
+            }
+            val notes=root.optJSONArray("notes") ?: JSONArray()
+            for(i in 0 until notes.length()){val o=notes.getJSONObject(i);sql.insertOrThrow("notes",null,ContentValues().apply{put("title",o.optString("title"));put("body",o.optString("body"));put("url",o.optString("url"));put("created",o.optLong("created",System.currentTimeMillis()))});count++}
+            val cards=root.optJSONArray("reviewCards") ?: JSONArray()
+            for(i in 0 until cards.length()){val o=cards.getJSONObject(i);sql.insertOrThrow("review_cards",null,ContentValues().apply{put("prompt",o.optString("prompt"));put("answer",o.optString("answer"));put("interval_days",o.optInt("intervalDays"));put("ease",o.optDouble("ease",2.5));put("repetitions",o.optInt("repetitions"));put("due_at",o.optLong("dueAt",System.currentTimeMillis()))});count++}
+            sql.setTransactionSuccessful()
+        } finally { sql.endTransaction() }
+        return count
     }
 }
