@@ -35,6 +35,11 @@ class CoreMemoryStore(context: Context) : SQLiteOpenHelper(context, "ascend_memo
         }.filter { it.second > 0 }.sortedByDescending { it.second }.take(limit).map { it.first }
     }
 
+    fun update(id: Long, title: String, content: String): Int {
+        require(title.isNotBlank() && content.isNotBlank()) { "Tytuł i treść pamięci są wymagane." }
+        return writableDatabase.update("memories", ContentValues().apply { put("title",title.trim()); put("content",content.trim()) }, "id=?", arrayOf(id.toString()))
+    }
+
     fun delete(id: Long): Int = writableDatabase.delete("memories", "id=?", arrayOf(id.toString()))
     fun clear() = writableDatabase.delete("memories", null, null)
 }
