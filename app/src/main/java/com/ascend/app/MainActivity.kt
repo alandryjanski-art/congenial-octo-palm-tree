@@ -130,8 +130,8 @@ private fun AscendChatApp() {
         status = null
         streamingText = ""
         try {
-            val answer = repo.ask(prompt, model, instructions) { delta -> streamingText += delta }
-            withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer) }
+            val answer = repo.ask(prompt, model, instructions, activeConversationId) { delta -> streamingText += delta }
+            withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer, activeConversationId) }
             lastFailedPrompt = null
             streamingText = ""
             refreshChat()
@@ -153,7 +153,7 @@ private fun AscendChatApp() {
             withContext(Dispatchers.IO) { repo.db.deleteLastAssistantMessage(activeConversationId) }
             refreshChat()
             val answer = repo.ask(lastUser.message, model, instructions) { delta -> streamingText += delta }
-            withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer) }
+            withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer, activeConversationId) }
             lastFailedPrompt = null
             streamingText = ""
             refreshChat()
