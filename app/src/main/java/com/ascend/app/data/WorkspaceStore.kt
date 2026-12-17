@@ -56,6 +56,8 @@ class WorkspaceStore(private val context: Context): SQLiteOpenHelper(context,"as
         require(name.isNotBlank()&&content.isNotBlank()) { "Plik nie zawiera czytelnego tekstu." }; require(content.length<=250_000) { "Plik jest zbyt duży do zapisania." }
         return writableDatabase.insertOrThrow("documents",null,ContentValues().apply { put("name",name.take(180)); put("mime_type",mimeType.take(120)); put("content",content); put("created_at",System.currentTimeMillis()) })
     }
+    fun deleteDocument(id:Long):Int = writableDatabase.delete("documents","id=?",arrayOf(id.toString()))
+
     fun documents():List<DocumentItem> = readableDatabase.rawQuery("SELECT id,name,mime_type,content,created_at FROM documents ORDER BY created_at DESC",null).use { c ->
         buildList { while(c.moveToNext()) add(DocumentItem(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getLong(4))) }
     }

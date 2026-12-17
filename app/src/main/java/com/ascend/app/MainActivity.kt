@@ -85,6 +85,7 @@ private fun AscendChatApp() {
     var apiKeyInput by remember { mutableStateOf("") }
     var memoryTitle by remember { mutableStateOf("") }
     var memoryContent by remember { mutableStateOf("") }
+    var editingMemoryId by remember { mutableStateOf<Long?>(null) }
     var busy by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var profileOpen by remember { mutableStateOf(false) }
@@ -501,7 +502,16 @@ private fun AscendChatApp() {
                         Text("Importuj dokument")
                     }
                     documents.forEach { document ->
-                        Text("• " + document.name + " (ID " + document.id + ")", style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(document.name + " (ID " + document.id + ")", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            IconButton(onClick = {
+                                scope.launch(Dispatchers.IO) {
+                                    repo.workspace.deleteDocument(document.id)
+                                    val updated = repo.workspace.documents()
+                                    withContext(Dispatchers.Main) { documents = updated }
+                                }
+                            }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Usuń dokument") }
+                        }
                     }
                 }
             },
@@ -700,13 +710,20 @@ private fun AscendChatApp() {
                         enabled = memoryTitle.isNotBlank() && memoryContent.isNotBlank(),
                         onClick = {
                             scope.launch(Dispatchers.IO) {
-                                repo.memory.add(memoryTitle, memoryContent)
+                                val currentId = editingMemoryId
+                                if (currentId == null) repo.memory.add(memoryTitle, memoryContent)
+                                else repo.memory.update(currentId, memoryTitle, memoryContent)
                                 val updated = repo.memory.all()
-                                withContext(Dispatchers.Main) { memories = updated; memoryTitle = ""; memoryContent = "" }
+                                withContext(Dispatchers.Main) {
+                                    memories = updated
+                                    memoryTitle = ""
+                                    memoryContent = ""
+                                    editingMemoryId = null
+                                }
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Zapisz w pamięci") }
+                    ) { Text(if (editingMemoryId == null) "Zapisz w pamięci" else "Zapisz zmiany") }
                     Divider()
                     if (memories.isEmpty()) Text("Pamięć jest na razie pusta.")
                     memories.forEach { memory ->
@@ -714,13 +731,27 @@ private fun AscendChatApp() {
                             Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(memory.title, fontWeight = FontWeight.SemiBold)
                                 Text(memory.content, style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = {
-                                    scope.launch(Dispatchers.IO) {
-                                        repo.memory.delete(memory.id)
-                                        val updated = repo.memory.all()
-                                        withContext(Dispatchers.Main) { memories = updated }
-                                    }
-                                }) { Text("Usuń wspomnienie") }
+                                Row {
+                                    TextButton(onClick = {
+                                        memoryTitle = memory.title
+                                        memoryContent = memory.content
+                                        editingMemoryId = memory.id
+                                    }) { Text("Edytuj") }
+                                    TextButton(onClick = {
+                                        scope.launch(Dispatchers.IO) {
+                                            repo.memory.delete(memory.id)
+                                            val updated = repo.memory.all()
+                                            withContext(Dispatchers.Main) {
+                                                memories = updated
+                                                if (editingMemoryId == memory.id) {
+                                                    editingMemoryId = null
+                                                    memoryTitle = ""
+                                                    memoryContent = ""
+                                                }
+                                            }
+                                        }
+                                    }) { Text("Usuń") }
+                                }
                             }
                         }
                     }
