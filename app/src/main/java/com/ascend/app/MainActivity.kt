@@ -75,6 +75,8 @@ private fun AscendApp() {
             withContext(Dispatchers.Main) { tasks=t; projects=p; notes=n; chat=c }
         }
     }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     LaunchedEffect(Unit) {
         refresh()
         ReminderScheduler.schedule(context)
@@ -84,8 +86,6 @@ private fun AscendApp() {
         tts = TextToSpeech(context) { code -> if (code == TextToSpeech.SUCCESS) tts?.language = Locale("pl","PL") }
     }
     DisposableEffect(Unit) { onDispose { tts?.shutdown() } }
-
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK) {
