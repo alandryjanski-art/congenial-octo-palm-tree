@@ -41,7 +41,7 @@ fun ResearchScreen(repo: AscendRepository) {
                 catch(e:Exception){error=e.message ?: "Błąd wyszukiwania"}
                 loading=false
             }
-        },Modifier.fillMaxWidth()){Text(if(loading)"Szukam…" else "Szukaj źródeł")}
+        },modifier=Modifier.fillMaxWidth()){Text(if(loading)"Szukam…" else "Szukaj źródeł")}
         error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
         LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             items(results){ item ->
@@ -67,7 +67,7 @@ fun MemoryScreen(repo: AscendRepository) {
         Text("Zapisuj tylko informacje, które chcesz, aby asystent wykorzystywał w kolejnych rozmowach.")
         OutlinedTextField(title,{title=it},Modifier.fillMaxWidth(),label={Text("Tytuł")})
         OutlinedTextField(body,{body=it},Modifier.fillMaxWidth(),label={Text("Treść")},minLines=2)
-        Button(enabled=title.isNotBlank()&&body.isNotBlank(),onClick={store.add(title,body);title="";body="";entries=store.all()},Modifier.fillMaxWidth()){Text("Zapisz wspomnienie")}
+        Button(enabled=title.isNotBlank()&&body.isNotBlank(),onClick={store.add(title,body);title="";body="";entries=store.all()},modifier=Modifier.fillMaxWidth()){Text("Zapisz wspomnienie")}
         TextButton(onClick={entries=store.all()}){Text("Odśwież")}
         LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){
             items(entries,key={it.id}){entry->
@@ -95,7 +95,7 @@ fun ReviewScreen(repo: AscendRepository) {
         Text("Fiszki wracają w odpowiednim odstępie czasu. Oceń, jak łatwo przypomniałeś sobie odpowiedź.")
         OutlinedTextField(prompt,{prompt=it},Modifier.fillMaxWidth(),label={Text("Pytanie / pojęcie")})
         OutlinedTextField(answer,{answer=it},Modifier.fillMaxWidth(),label={Text("Odpowiedź")})
-        Button(enabled=prompt.isNotBlank()&&answer.isNotBlank(),onClick={repo.db.addReviewCard(prompt,answer);prompt="";answer="";cards=repo.db.dueReviewCards();status="Fiszka dodana."},Modifier.fillMaxWidth()){Text("Dodaj fiszkę")}
+        Button(enabled=prompt.isNotBlank()&&answer.isNotBlank(),onClick={repo.db.addReviewCard(prompt,answer);prompt="";answer="";cards=repo.db.dueReviewCards();status="Fiszka dodana."},modifier=Modifier.fillMaxWidth()){Text("Dodaj fiszkę")}
         status?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
         Text("Do powtórki: ${cards.size}")
         val card=cards.firstOrNull()
