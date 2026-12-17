@@ -97,6 +97,9 @@ class AscendDatabase(context: Context) : SQLiteOpenHelper(context, "ascend.db", 
     }
     fun addChat(role: String, message: String) { writableDatabase.insertOrThrow("chat", null, ContentValues().apply { put("role",role); put("message",message); put("created",System.currentTimeMillis()) }) }
     fun clearChat() { writableDatabase.delete("chat", null, null) }
+    fun deleteLastAssistantMessage() {
+        writableDatabase.delete("chat", "id=(SELECT MAX(id) FROM chat WHERE role=?)", arrayOf("assistant"))
+    }
 
     fun addReviewCard(prompt: String, answer: String): Long = writableDatabase.insertOrThrow("review_cards",null,ContentValues().apply{put("prompt",prompt);put("answer",answer);put("due_at",System.currentTimeMillis())})
     fun dueReviewCards(now: Long = System.currentTimeMillis()): List<ReviewCard> = readableDatabase.rawQuery("SELECT id,prompt,answer,interval_days,ease,repetitions,due_at FROM review_cards WHERE due_at<=? ORDER BY due_at",arrayOf(now.toString())).use { c ->

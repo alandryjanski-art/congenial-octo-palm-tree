@@ -1,22 +1,26 @@
-# ASCEND Android 4.0.0
+# ASCEND AI Chat 4.1.0
 
-ASCEND is a Kotlin + Jetpack Compose personal assistant for Android. It is built as a small set of connected tools rather than a crowded dashboard.
+ASCEND is a focused Android AI chat app powered by OpenRouter. The main experience is intentionally one conversation screen, not a collection of separate productivity modules.
 
-## Core modules
+## Chat features
 
-- **CORE**: OpenRouter chat, contextual conversation history, specialist intent routing, local memory context and actionable provider error messages.
-- **Memory**: user-managed local memories with relevance lookup, editing and deletion.
-- **Daily**: local task creation, editing, completion and deletion, due dates, and a WorkManager reminder for unfinished tasks due today.
-- **Projects**: project progress, milestones, dependency-aware completion and safe milestone dependency handling.
-- **Learning**: starter lesson library, model-assisted feedback and adding topics to spaced repetition. The starter library is not a complete national curriculum.
-- **Review**: local flashcards with interval scheduling, due-card review, and full-list management.
-- **Focus and Progress**: 25/50/90-minute focus timer with pause/resume, local persistence across navigation and app restarts, saved session history, seven-day metrics, task/project/review overview and an optional AI weekly review based only on aggregate statistics.
-- **Research**: Wikipedia search, result summaries, source links and saved research notes. Research should be cross-checked against primary or specialist sources.
-- **Historical Council**: eight historical perspectives, explicitly framed as modern analysis rather than fabricated historical quotations.
-- **Voice**: Android speech-recognition intent and Polish text-to-speech playback.
-- **Backups**: version-4 JSON export/import for tasks, projects, milestone dependencies, notes, flashcards, CORE history, memories and focus sessions. Version-2 and version-3 backups remain importable. API keys and model credentials are excluded.
-- **Settings**: selected OpenRouter model is stored locally; API key input is masked and the key is encrypted by Android Keystore.
-- **Storage**: version-4 SQLite schema with indexes and automatic migrations from earlier versions.
+- Persistent local conversation history.
+- Multi-turn context: the latest 16 chat messages are sent with each request.
+- Specialist response routing for learning, planning, research and project-related questions.
+- Relevant user-managed memories, stored locally and selected by relevance.
+- Personal instructions that shape the assistant's response style.
+- Configurable OpenRouter model and locally encrypted API key (AES-GCM with Android Keystore).
+- Polish speech input through Android speech recognition.
+- Text-to-speech playback for AI responses.
+- Copyable and selectable messages.
+- Quick-start prompt suggestions, clear-chat/new-chat action and busy/error states.
+- Memory management from the chat screen.
+
+## Privacy and data
+
+Chat history and memories are stored in the app's local SQLite databases. The latest 16 messages, the current prompt, relevant saved memories and personal chat instructions may be sent to the configured OpenRouter model. The API key is encrypted locally and is not included in source control or chat backups. Do not send sensitive personal information unless you understand the provider's data policies.
+
+Starting a new chat clears conversation history only. It does not erase saved memories or AI settings. Memories can be reviewed and deleted from the memory button in the chat screen.
 
 ## Build and verification
 
@@ -28,12 +32,8 @@ gradle :app:testDebugUnitTest
 gradle :app:lintDebug
 ```
 
-The CI workflow stores the debug APK as a short-lived build artifact. A successful CI run verifies compilation, unit tests and lint; it does not prove that runtime behavior has been tested on a physical Android device. Physical-device testing and release signing remain separate release gates.
+A successful CI run verifies compilation, unit tests and lint. It does not replace testing on a physical Android device.
 
 ## OpenRouter setup
 
-Enter the OpenRouter API key in the app's Settings screen. It is encrypted locally with AES-GCM using a key held by Android Keystore. Never commit the key or paste it into chat. The model identifier is configurable.
-
-## Privacy and data
-
-Tasks, projects, notes, chat history, memories and focus-session history are stored locally. CORE and Learning send the relevant prompt and selected conversation context to the configured OpenRouter model. The optional weekly review sends aggregate focus/task/project/review counts plus the standard CORE context, which may include relevant user-saved memories. It does not fetch task titles, note contents or chat history. Review the provider's data policies before entering sensitive information. API keys are never included in exported backups.
+Open the AI settings from the top-right button, enter an OpenRouter API key and a model identifier, then save. The key is encrypted locally with Android Keystore. Never commit the key or paste it into source code.
