@@ -7,7 +7,7 @@ ASCEND AI is a focused Android AI workspace built around one powerful, persisten
 - Live streaming responses with incremental rendering.
 - Multiple independent conversations, each with its own local history and context.
 - Automatic conversation titles based on the first user message.
-- Searchable conversation archive and conversation renaming.
+- Conversation archive with independent threads and deletion controls.
 - Edit an earlier user message and regenerate the thread from that point.
 - Retry failed responses and regenerate the latest assistant answer.
 - Copy messages, share a conversation and read assistant responses aloud.
@@ -19,7 +19,7 @@ ASCEND AI is a focused Android AI workspace built around one powerful, persisten
 - OpenRouter model selection by model identifier.
 - Encrypted local API key storage using Android Keystore and AES-GCM.
 - Personal assistant instructions.
-- User-managed memory with add, edit, review and delete controls.
+- User-managed memory with add, review and delete controls.
 - Lightweight request routing for learning, planning, research and project-oriented guidance.
 - Bounded recent-context window to avoid sending unbounded chat history.
 
