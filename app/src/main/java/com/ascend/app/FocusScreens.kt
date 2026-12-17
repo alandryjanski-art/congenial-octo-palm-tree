@@ -9,11 +9,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ascend.app.data.AscendRepository
 import com.ascend.app.data.FocusSession
 import com.ascend.app.focus.FocusAnalytics
+import com.ascend.app.focus.FocusTimerState
+import com.ascend.app.focus.FocusTimerStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -30,17 +33,14 @@ private data class FocusProgressSnapshot(
 
 @Composable
 fun FocusProgressScreen(repo: AscendRepository, model: String) {
+    val context = LocalContext.current
+    val timerStore = remember { FocusTimerStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
+    var timer by remember(timerStore) { mutableStateOf(timerStore.load()) }
     var sessions by remember { mutableStateOf(emptyList<FocusSession>()) }
     var tasks by remember { mutableStateOf(emptyList<com.ascend.app.data.TaskItem>()) }
     var projects by remember { mutableStateOf(emptyList<com.ascend.app.data.ProjectItem>()) }
     var dueReviews by remember { mutableIntStateOf(0) }
-    var label by remember { mutableStateOf("Nauka") }
-    var selectedMinutes by remember { mutableIntStateOf(25) }
-    var remainingSeconds by remember { mutableIntStateOf(25 * 60) }
-    var elapsedSeconds by remember { mutableIntStateOf(0) }
-    var startedAt by remember { mutableLongStateOf(0L) }
-    var running by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var weeklyInsight by remember { mutableStateOf<String?>(null) }
@@ -63,14 +63,16 @@ fun FocusProgressScreen(repo: AscendRepository, model: String) {
 
     suspend fun finishSession() {
         if (saving) return
+        val current = timer
         saving = true
-        val seconds = elapsedSeconds
-        val start = startedAt
-        val safeLabel = label.trim().take(80)
         try {
-            if (start > 0L && seconds >= 60) {
+            if (current.startedAt > 0L && current.elapsedSeconds >= 60) {
                 withContext(Dispatchers.IO) {
-                    repo.db.addFocusSession(safeLabel, seconds.coerceAtMost(14_400), start)
+                    repo.db.addFocusSession(
+                        current.label.trim().take(80),
+                        current.elapsedSeconds.coerceAtMost(14_400),
+                        current.startedAt
+                    )
                 }
                 refreshData()
                 status = "Sesja zapisana w historii."
@@ -80,24 +82,26 @@ fun FocusProgressScreen(repo: AscendRepository, model: String) {
         } catch (e: Exception) {
             status = e.message ?: "Nie udało się zapisać sesji."
         } finally {
-            running = false
+            timer = FocusTimerState(selectedMinutes = current.selectedMinutes)
             saving = false
-            startedAt = 0L
-            elapsedSeconds = 0
-            remainingSeconds = selectedMinutes * 60
         }
     }
 
     LaunchedEffect(Unit) { refreshData() }
+    LaunchedEffect(timer) { timerStore.save(timer) }
 
-    LaunchedEffect(running, remainingSeconds) {
-        if (running) {
-            if (remainingSeconds > 0) {
-                delay(1_000)
-                remainingSeconds -= 1
-                elapsedSeconds += 1
-            } else {
+    // The timer is persisted locally and catches up from its last tick when
+    // this screen is reopened, including after switching tabs or restarting.
+    LaunchedEffect(timer.running) {
+        while (timer.running) {
+            if (timer.remainingSeconds <= 0) {
                 finishSession()
+                break
+            }
+            delay(1_000)
+            val latest = timer
+            if (latest.running) {
+                timer = latest.advanceTo(System.currentTimeMillis())
             }
         }
     }
@@ -127,15 +131,18 @@ fun FocusProgressScreen(repo: AscendRepository, model: String) {
             ) {
                 Text("TRYB SKUPIENIA", style = MaterialTheme.typography.labelLarge)
                 Text(
-                    "%02d:%02d".format(remainingSeconds / 60, remainingSeconds % 60),
+                    "%02d:%02d".format(timer.remainingSeconds / 60, timer.remainingSeconds % 60),
                     style = MaterialTheme.typography.displayLarge,
                     fontWeight = FontWeight.Bold
                 )
-                Text("Czas pracy: ${elapsedSeconds / 60} min ${elapsedSeconds % 60} s", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Czas pracy: ${timer.elapsedSeconds / 60} min ${timer.elapsedSeconds % 60} s",
+                    style = MaterialTheme.typography.bodySmall
+                )
                 OutlinedTextField(
-                    value = label,
-                    onValueChange = { label = it.take(80) },
-                    enabled = startedAt == 0L && !saving,
+                    value = timer.label,
+                    onValueChange = { timer = timer.copy(label = it.take(80)) },
+                    enabled = timer.startedAt == 0L && !saving,
                     label = { Text("Nad czym pracujesz?") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -143,12 +150,15 @@ fun FocusProgressScreen(repo: AscendRepository, model: String) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(25, 50, 90).forEach { minutes ->
                         FilterChip(
-                            selected = selectedMinutes == minutes,
+                            selected = timer.selectedMinutes == minutes,
                             onClick = {
-                                selectedMinutes = minutes
-                                remainingSeconds = minutes * 60
+                                timer = timer.copy(
+                                    selectedMinutes = minutes,
+                                    remainingSeconds = minutes * 60,
+                                    lastUpdatedAt = System.currentTimeMillis()
+                                )
                             },
-                            enabled = startedAt == 0L && !saving,
+                            enabled = timer.startedAt == 0L && !saving,
                             label = { Text("${minutes} min") }
                         )
                     }
@@ -157,43 +167,46 @@ fun FocusProgressScreen(repo: AscendRepository, model: String) {
                     Button(
                         enabled = !saving,
                         onClick = {
-                            if (startedAt == 0L) {
-                                startedAt = System.currentTimeMillis()
-                                elapsedSeconds = 0
-                                remainingSeconds = selectedMinutes * 60
+                            val now = System.currentTimeMillis()
+                            timer = if (timer.startedAt == 0L) {
+                                timer.copy(
+                                    startedAt = now,
+                                    elapsedSeconds = 0,
+                                    remainingSeconds = timer.selectedMinutes * 60,
+                                    running = true,
+                                    lastUpdatedAt = now
+                                )
+                            } else {
+                                timer.copy(running = !timer.running, lastUpdatedAt = now)
                             }
-                            running = !running
                             status = null
                         }
                     ) {
                         Text(when {
-                            running -> "Pauza"
-                            startedAt > 0L -> "Wznów"
+                            timer.running -> "Pauza"
+                            timer.startedAt > 0L -> "Wznów"
                             else -> "Start"
                         })
                     }
                     OutlinedButton(
-                        enabled = startedAt > 0L && !saving,
+                        enabled = timer.startedAt > 0L && !saving,
                         onClick = {
-                            running = false
+                            timer = timer.copy(running = false, lastUpdatedAt = System.currentTimeMillis())
                             scope.launch { finishSession() }
                         }
                     ) { Text("Zakończ i zapisz") }
                 }
-                if (startedAt > 0L && !running) {
+                if (timer.startedAt > 0L && !timer.running) {
                     TextButton(
                         enabled = !saving,
                         onClick = {
-                            running = false
-                            startedAt = 0L
-                            elapsedSeconds = 0
-                            remainingSeconds = selectedMinutes * 60
+                            timer = FocusTimerState(selectedMinutes = timer.selectedMinutes)
                             status = "Bieżąca sesja została odrzucona."
                         }
                     ) { Text("Odrzuć sesję i zresetuj timer") }
                 }
-                if (running) LinearProgressIndicator(
-                    progress = { elapsedSeconds.toFloat() / (selectedMinutes * 60).coerceAtLeast(1) },
+                if (timer.running) LinearProgressIndicator(
+                    progress = { timer.elapsedSeconds.toFloat() / (timer.selectedMinutes * 60).coerceAtLeast(1) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
@@ -223,7 +236,7 @@ fun FocusProgressScreen(repo: AscendRepository, model: String) {
                     Text("Przegląd tygodnia z CORE", style = MaterialTheme.typography.titleMedium)
                 }
                 Text(
-                    "CORE otrzyma tylko zbiorcze liczby z tego panelu, a nie treści prywatnych zadań, notatek ani rozmów.",
+                    "Raport wysyła podane tu statystyki. Standardowy kontekst CORE może dodatkowo zawierać pasujące wspomnienia z Twojej pamięci; nie dołącza nazw zadań, treści notatek ani historii czatu.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -234,7 +247,7 @@ fun FocusProgressScreen(repo: AscendRepository, model: String) {
                         weeklyInsight = null
                         val prompt = """
                             Przygotuj krótki, życzliwy i konkretny przegląd tygodnia dla ucznia.
-                            Oprzyj się wyłącznie na tych danych zbiorczych:
+                            Oprzyj się na tych danych zbiorczych:
                             czas skupienia: $totalMinutes minut; dzisiaj: $todayMinutes minut;
                             liczba sesji: ${summary.sessionCount}; dni z aktywnością: ${summary.activeDays};
                             ukończone zadania: $completedTasks z ${tasks.size};

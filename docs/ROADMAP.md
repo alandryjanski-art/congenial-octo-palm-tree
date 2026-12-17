@@ -3,12 +3,12 @@
 ## Added in 4.0
 
 - Version-4 SQLite schema with a focus-session table and an index for chronological lookups.
-- Focus timer with 25-, 50- and 90-minute presets, pause/resume, manual completion, reset and persistent session history.
+- Focus timer with 25-, 50- and 90-minute presets, pause/resume, manual completion, reset, local timer-state persistence across navigation/app restarts and saved session history.
 - Seven-day focus analytics: total focus time, today's time, session count, active days and average session length.
 - A compact progress overview combining focus, completed tasks, project progress and flashcards due today.
-- Optional CORE weekly review based on aggregate metrics only. The prompt does not include task titles, note contents or chat history.
+- Optional CORE weekly review based on aggregate metrics. Standard CORE context may also include relevant user-saved memories; the review does not fetch task titles, note contents or chat history.
 - Version-4 backup export/import for focus sessions, with continued support for version-2 and version-3 backups.
-- Pure unit tests for calendar-window calculations, future/malformed session filtering and empty history.
+- Pure unit tests for calendar-window calculations, future/malformed session filtering, empty history and timer catch-up/pause behavior.
 - CI artifact naming updated to ASCEND 4.0.
 
 ## Existing foundations retained

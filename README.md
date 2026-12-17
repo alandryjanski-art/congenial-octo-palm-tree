@@ -10,7 +10,7 @@ ASCEND is a Kotlin + Jetpack Compose personal assistant for Android. It is built
 - **Projects**: project progress, milestones, dependency-aware completion and safe milestone dependency handling.
 - **Learning**: starter lesson library, model-assisted feedback and adding topics to spaced repetition. The starter library is not a complete national curriculum.
 - **Review**: local flashcards with interval scheduling, due-card review, and full-list management.
-- **Focus and Progress**: 25/50/90-minute focus timer with pause/resume, saved session history, seven-day metrics, task/project/review overview and an optional AI weekly review based only on aggregate statistics.
+- **Focus and Progress**: 25/50/90-minute focus timer with pause/resume, local persistence across navigation and app restarts, saved session history, seven-day metrics, task/project/review overview and an optional AI weekly review based only on aggregate statistics.
 - **Research**: Wikipedia search, result summaries, source links and saved research notes. Research should be cross-checked against primary or specialist sources.
 - **Historical Council**: eight historical perspectives, explicitly framed as modern analysis rather than fabricated historical quotations.
 - **Voice**: Android speech-recognition intent and Polish text-to-speech playback.
@@ -36,4 +36,4 @@ Enter the OpenRouter API key in the app's Settings screen. It is encrypted local
 
 ## Privacy and data
 
-Tasks, projects, notes, chat history, memories and focus-session history are stored locally. CORE and Learning send the relevant prompt and selected conversation context to the configured OpenRouter model. The optional weekly review sends aggregate focus/task/project/review counts only, not task titles, note contents or chat history. Review the provider's data policies before entering sensitive information. API keys are never included in exported backups.
+Tasks, projects, notes, chat history, memories and focus-session history are stored locally. CORE and Learning send the relevant prompt and selected conversation context to the configured OpenRouter model. The optional weekly review sends aggregate focus/task/project/review counts plus the standard CORE context, which may include relevant user-saved memories. It does not fetch task titles, note contents or chat history. Review the provider's data policies before entering sensitive information. API keys are never included in exported backups.
