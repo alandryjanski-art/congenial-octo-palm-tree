@@ -106,7 +106,7 @@ class OpenRouterClient {
                             throw IllegalStateException(error.optString("message").ifBlank { "Dostawca AI przerwał generowanie." })
                         }
                         val delta = json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta") ?: continue
-                        delta.optString("content").takeIf { it.isNotEmpty() }?.let(answer::append)
+                        delta.optString("content").takeIf { it.isNotEmpty() }?.let { text -> answer.append(text); onDelta(text) }
                         val partialCalls = delta.optJSONArray("tool_calls") ?: continue
                         for (i in 0 until partialCalls.length()) {
                             val part = partialCalls.optJSONObject(i) ?: continue
@@ -129,7 +129,6 @@ class OpenRouterClient {
             }
             if (calls.isEmpty()) {
                 val result = answer.toString().ifBlank { "Model zwrócił pustą odpowiedź." }
-                onDelta(result)
                 return@withContext result
             }
             if (round == 3) throw IllegalStateException("AI osiągnęło limit czterech rund narzędzi. Podziel zadanie na mniejsze kroki.")
@@ -143,8 +142,11 @@ class OpenRouterClient {
                 val function = call.optJSONObject("function") ?: JSONObject()
                 val name = function.optString("name")
                 val args = runCatching { JSONObject(function.optString("arguments", "{}")) }.getOrElse { JSONObject() }
-                val result = runCatching { executeTool(name, args) }
-                    .getOrElse { "Narzędzie nie wykonało zadania: " + (it.message ?: "nieznany błąd") }
+                val result = try {
+                    executeTool(name, args)
+                } catch (error: Exception) {
+                    "Narzędzie nie wykonało zadania: " + (error.message ?: "nieznany błąd")
+                }
                 history.put(JSONObject().put("role", "tool").put("tool_call_id", id).put("content", result.take(12_000)))
             }
         }
