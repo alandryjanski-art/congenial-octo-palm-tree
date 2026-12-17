@@ -24,4 +24,5 @@ jobs:
       - name: Compile debug app
         run: gradle :app:assembleDebug
       - name: Run unit tests
-        run: gradle :app:testDebugUnitTest
+        run: |
+          gradle :app:testDebugUnitTest || { cat app/build/test-results/testDebugUnitTest/*.xml || true; exit 1; }
