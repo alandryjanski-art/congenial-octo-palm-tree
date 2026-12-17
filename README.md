@@ -13,7 +13,7 @@ ASCEND is a Kotlin + Jetpack Compose personal assistant for Android. It is desig
 - **Research**: Wikipedia search results with summaries and source links, plus saved research notes.
 - **Historical Council**: eight historical perspectives, explicitly framed as modern analysis rather than fabricated historical quotations.
 - **Voice**: Android speech recognition intent and Polish text-to-speech playback.
-- **Backups**: JSON export/import for tasks, projects, milestones, notes, flashcards, CORE history and user memories. API keys are excluded.
+- **Backups**: versioned JSON export/import for tasks, projects, milestone dependencies, notes, flashcards, CORE history and user memories. API keys are excluded. Existing version-2 backups remain importable.
 
 ## Build and verification
 
