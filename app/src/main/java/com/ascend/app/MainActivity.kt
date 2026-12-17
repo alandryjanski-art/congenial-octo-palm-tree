@@ -69,7 +69,7 @@ private fun AscendChatApp() {
     var memoryOpen by remember { mutableStateOf(false) }
     var clearConfirm by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
-    var lastFailedPrompt by remember { mutableStateOf<String?>(null) }
+    var lastFailedPrompt by remember { mutableStateOf<String?>(null) }\n    var streamingText by remember { mutableStateOf("") }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
 
     fun refreshChat() {
@@ -96,7 +96,7 @@ private fun AscendChatApp() {
         try {
             withContext(Dispatchers.IO) { repo.db.addChat("user", prompt) }
             refreshChat()
-            val answer = repo.ask(prompt, model, instructions)
+            val answer = repo.ask(prompt, model, instructions) { delta -> streamingText += delta }
             withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer) }
             refreshChat()
         } catch (e: Exception) {
@@ -132,7 +132,7 @@ private fun AscendChatApp() {
         try {
             withContext(Dispatchers.IO) { repo.db.deleteLastAssistantMessage() }
             refreshChat()
-            val answer = repo.ask(lastUser.message, model, instructions)
+            val answer = repo.ask(lastUser.message, model, instructions) { delta -> streamingText += delta }
             withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer) }
             lastFailedPrompt = null
             refreshChat()
@@ -483,7 +483,7 @@ private fun ChatMessageCard(
                     }
                 }
             }
-            SelectionContainer { Text(item.message, style = MaterialTheme.typography.bodyLarge) }
+            SelectionContainer { Text(markdownMessage(item.message), style = MaterialTheme.typography.bodyLarge) }
         }
     }
 }

@@ -3,7 +3,7 @@ package com.ascend.app.ai
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URL\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.withContext
 
 class OpenRouterClient {
     fun complete(apiKey: String, model: String, messages: List<Pair<String,String>>): String {
