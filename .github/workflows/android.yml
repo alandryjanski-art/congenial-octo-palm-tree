@@ -1,14 +1,16 @@
-name: Android CI
+name: ASCEND AI Chat CI
 
 concurrency:
-  group: android-ci-${{ github.ref }}
+  group: ascend-ai-chat-ci-${{ github.ref }}
   cancel-in-progress: true
+
 on:
   push:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -35,7 +37,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: ascend-4.0-debug-apk
+          name: ascend-ai-chat-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

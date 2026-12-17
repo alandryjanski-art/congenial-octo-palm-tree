@@ -1,26 +1,26 @@
-# ASCEND AI Chat 4.1.0
+# ASCEND AI Chat
 
-ASCEND is a focused Android AI chat app powered by OpenRouter. The main experience is intentionally one conversation screen, not a collection of separate productivity modules.
+ASCEND AI is a focused Android chat application powered by OpenRouter. The product has one main experience: a private, persistent conversation with an AI assistant.
 
-## Chat features
+## Chat capabilities
 
-- Persistent local conversation history.
-- Multi-turn context: the latest 16 chat messages are sent with each request.
-- Specialist response routing for learning, planning, research and project-related questions.
-- Relevant user-managed memories, stored locally and selected by relevance.
-- Personal instructions that shape the assistant's response style.
-- Configurable OpenRouter model and locally encrypted API key (AES-GCM with Android Keystore).
-- Polish speech input through Android speech recognition.
-- Text-to-speech playback for AI responses.
-- Copyable and selectable messages.
-- Quick-start prompt suggestions, clear-chat/new-chat action and busy/error states.
-- Memory management from the chat screen.
+- Persistent local chat history and multi-turn context.
+- OpenRouter model selection.
+- API key encrypted locally with AES-GCM and Android Keystore.
+- User-managed AI memory stored locally and selected by relevance.
+- Personal instructions for the assistant.
+- Polish speech input and text-to-speech playback.
+- Copying and selecting message text.
+- Clear conversation without clearing saved memories or settings.
+- Friendly handling of common provider errors.
 
 ## Privacy and data
 
-Chat history and memories are stored in the app's local SQLite databases. The latest 16 messages, the current prompt, relevant saved memories and personal chat instructions may be sent to the configured OpenRouter model. The API key is encrypted locally and is not included in source control or chat backups. Do not send sensitive personal information unless you understand the provider's data policies.
+Chat history and memories are stored in the app's local databases. The latest 16 messages, current prompt, relevant saved memories and personal instructions may be sent to the configured OpenRouter model. The API key is encrypted locally and is not included in source control.
 
-Starting a new chat clears conversation history only. It does not erase saved memories or AI settings. Memories can be reviewed and deleted from the memory button in the chat screen.
+Starting a new chat clears conversation history only. Saved memories and AI settings remain available. Users can review and delete memories from the chat screen.
+
+New installations create a chat-only database. Upgrading an existing installation preserves its existing database tables and stored data; legacy tables are no longer used by the chat application.
 
 ## Build and verification
 
@@ -36,4 +36,4 @@ A successful CI run verifies compilation, unit tests and lint. It does not repla
 
 ## OpenRouter setup
 
-Open the AI settings from the top-right button, enter an OpenRouter API key and a model identifier, then save. The key is encrypted locally with Android Keystore. Never commit the key or paste it into source code.
+Open AI settings from the chat screen, enter an OpenRouter API key and a model identifier, then save. The key is encrypted locally with Android Keystore. Never commit the key or paste it into source code.
