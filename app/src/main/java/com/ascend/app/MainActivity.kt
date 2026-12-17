@@ -69,7 +69,8 @@ private fun AscendChatApp() {
     var memoryOpen by remember { mutableStateOf(false) }
     var clearConfirm by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
-    var lastFailedPrompt by remember { mutableStateOf<String?>(null) }\n    var streamingText by remember { mutableStateOf("") }
+    var lastFailedPrompt by remember { mutableStateOf<String?>(null) }
+    var streamingText by remember { mutableStateOf("") }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
 
     fun refreshChat() {
