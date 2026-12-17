@@ -53,7 +53,10 @@ private fun AscendApp() {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var model by remember { mutableStateOf("openai/gpt-4o-mini") }
-    var showAdd by remember { mutableStateOf(false) }\n    var showMilestoneAdd by remember { mutableStateOf(false) }\n    var milestoneProjectId by remember { mutableStateOf(0L) }\n    var milestoneDependency by remember { mutableStateOf<Long?>(null) }
+    var showAdd by remember { mutableStateOf(false) }
+    var showMilestoneAdd by remember { mutableStateOf(false) }
+    var milestoneProjectId by remember { mutableStateOf(0L) }
+    var milestoneDependency by remember { mutableStateOf<Long?>(null) }
     var addTitle by remember { mutableStateOf("") }
     var addDetail by remember { mutableStateOf("") }
     var addDue by remember { mutableStateOf("") }
@@ -161,12 +164,19 @@ private fun AscendApp() {
                     Tab.MORE -> {
                         Header("Więcej", "Dodatkowe narzędzia ASCEND.")
                         LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                            item { Button(onClick={subpage="Research"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Search,null); Text("  Research i notatki") } }\n                            item { Button(onClick={subpage="Pamięć"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Psychology,null); Text("  Pamięć CORE") } }\n                            item { Button(onClick={subpage="Powtórki"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Replay,null); Text("  Powtórki i fiszki") } }\n                            item { Button(onClick={subpage="Kopie zapasowe"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Backup,null); Text("  Kopie zapasowe") } }
+                            item { Button(onClick={subpage="Research"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Search,null); Text("  Research i notatki") } }
+                            item { Button(onClick={subpage="Pamięć"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Psychology,null); Text("  Pamięć CORE") } }
+                            item { Button(onClick={subpage="Powtórki"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Replay,null); Text("  Powtórki i fiszki") } }
+                            item { Button(onClick={subpage="Kopie zapasowe"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Backup,null); Text("  Kopie zapasowe") } }
                             item { Button(onClick={subpage="Rada Historyczna"},Modifier.fillMaxWidth()) { Icon(Icons.Default.AccountBalance,null); Text("  Rada Historyczna") } }
                             item { Button(onClick={subpage="Ustawienia"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Settings,null); Text("  Ustawienia AI i bezpieczeństwo") } }
                             item {
                                 when(subpage) {
-                                    "Research" -> ResearchScreen(repo)\n                                    "Pamięć" -> MemoryScreen(repo)\n                                    "Powtórki" -> ReviewScreen(repo)\n                                    "Kopie zapasowe" -> BackupScreen(repo)\n                                    "Rada Historyczna" -> {
+                                    "Research" -> ResearchScreen(repo)
+                                    "Pamięć" -> MemoryScreen(repo)
+                                    "Powtórki" -> ReviewScreen(repo)
+                                    "Kopie zapasowe" -> BackupScreen(repo)
+                                    "Rada Historyczna" -> {
                                         Header("Rada Historyczna", "Wybierz perspektywę. To współczesna rekonstrukcja poglądów, nie autentyczne wypowiedzi.")
                                         val people=listOf("Józef Piłsudski","Marek Aureliusz","Leonardo da Vinci","Niccolò Machiavelli","Benjamin Franklin","Winston Churchill","Maria Skłodowska-Curie","Mikołaj Kopernik")
                                         people.forEach { name -> FilterChip(selected=councilChoice==name,onClick={councilChoice=name},label={Text(name)}) }
