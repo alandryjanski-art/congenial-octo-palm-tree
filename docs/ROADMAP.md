@@ -6,7 +6,7 @@
 - SQLite storage and version-2 migration for tasks, projects, notes, chat, project milestones and review cards.
 - CORE OpenRouter client with contextual chat history, specialist intent routing and actionable provider error messages.
 - User-managed local CORE memory with keyword relevance lookup and delete controls.
-- Daily task creation, completion and deletion.
+- Daily task creation, completion and deletion, with a WorkManager daily notification for unfinished tasks due today (requires notification permission).
 - Project progress, milestones, dependency-aware completion and milestone deletion handling.
 - Learning starter lessons, model-assisted answer feedback and flashcard creation.
 - Spaced-repetition scheduling with quality-based interval updates.
