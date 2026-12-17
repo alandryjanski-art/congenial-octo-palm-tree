@@ -5,27 +5,45 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class AscendDatabase(context: Context) : SQLiteOpenHelper(context, "ascend.db", null, 2) {
+class AscendDatabase(context: Context) : SQLiteOpenHelper(context, "ascend.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE tasks(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE projects(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', progress INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE notes(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', url TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE chat(id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, message TEXT NOT NULL, created INTEGER NOT NULL)")
         createV2(db)
+        createV3(db)
     }
     private fun createV2(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS milestones(id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, title TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0, depends_on INTEGER, FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE)")
         db.execSQL("CREATE TABLE IF NOT EXISTS review_cards(id INTEGER PRIMARY KEY AUTOINCREMENT, prompt TEXT NOT NULL, answer TEXT NOT NULL, interval_days INTEGER NOT NULL DEFAULT 0, ease REAL NOT NULL DEFAULT 2.5, repetitions INTEGER NOT NULL DEFAULT 0, due_at INTEGER NOT NULL DEFAULT 0)")
     }
+    private fun createV3(db: SQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_tasks_due_done ON tasks(due,done)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_milestones_project ON milestones(project_id)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_milestones_dependency ON milestones(depends_on)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_review_due ON review_cards(due_at)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_notes_created ON notes(created)")
+    }
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.setForeignKeyConstraintsEnabled(true)
+    }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createV2(db)
+        if (oldVersion < 3) createV3(db)
     }
 
     fun tasks(): List<TaskItem> = readableDatabase.rawQuery("SELECT id,title,detail,due,done FROM tasks ORDER BY done ASC,id DESC", null).use { c ->
         buildList { while (c.moveToNext()) add(TaskItem(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) == 1)) }
     }
     fun addTask(title: String, detail: String, due: String) {
-        writableDatabase.insertOrThrow("tasks", null, ContentValues().apply { put("title",title); put("detail",detail); put("due",due) })
+        require(title.isNotBlank()) { "Nazwa zadania jest wymagana." }
+        writableDatabase.insertOrThrow("tasks", null, ContentValues().apply { put("title",title.trim()); put("detail",detail.trim()); put("due",due.trim()) })
+    }
+    fun updateTask(id: Long, title: String, detail: String, due: String): Int {
+        require(title.isNotBlank()) { "Nazwa zadania jest wymagana." }
+        return writableDatabase.update("tasks", ContentValues().apply { put("title",title.trim()); put("detail",detail.trim()); put("due",due.trim()) }, "id=?", arrayOf(id.toString()))
     }
     fun toggleTask(id: Long, done: Boolean) { writableDatabase.update("tasks", ContentValues().apply { put("done",if(done) 1 else 0) }, "id=?", arrayOf(id.toString())) }
     fun deleteTask(id: Long) { writableDatabase.delete("tasks", "id=?", arrayOf(id.toString())) }
@@ -65,6 +83,7 @@ class AscendDatabase(context: Context) : SQLiteOpenHelper(context, "ascend.db", 
     }
     fun addNote(title: String, body: String, url: String) { writableDatabase.insertOrThrow("notes", null, ContentValues().apply { put("title",title); put("body",body); put("url",url); put("created",System.currentTimeMillis()) }) }
     fun deleteNote(id: Long) { writableDatabase.delete("notes", "id=?", arrayOf(id.toString())) }
+    fun deleteReviewCard(id: Long) { writableDatabase.delete("review_cards", "id=?", arrayOf(id.toString())) }
 
     fun chat(): List<ChatItem> = readableDatabase.rawQuery("SELECT id,role,message,created FROM chat ORDER BY id ASC", null).use { c ->
         buildList { while (c.moveToNext()) add(ChatItem(c.getLong(0),c.getString(1),c.getString(2),c.getLong(3))) }
