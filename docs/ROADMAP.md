@@ -13,7 +13,8 @@
 - Research search using the public Wikipedia API, saved result summaries and source URLs.
 - Historical Council perspective selector with explicit historical reconstruction safeguards.
 - Android speech-recognition intent and Polish text-to-speech playback.
-- JSON backup and restore for tasks, projects, milestones, notes, review cards, CORE history and user memories. API keys are excluded.
+- Versioned JSON backup and restore for tasks, projects, milestone dependencies, notes, review cards, CORE history and user memories. Version-2 backups remain supported; API keys are excluded.
+- Pure unit tests for stable milestone dependency mapping during backup export and restore, including malformed-link rejection.
 - Unit tests for intent routing and spaced-repetition rules.
 - GitHub Actions workflow for debug APK compilation and unit tests.
 
