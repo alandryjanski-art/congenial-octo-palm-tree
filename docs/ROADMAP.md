@@ -1,23 +1,31 @@
-# ASCEND 3.0 implementation roadmap
+# ASCEND 3.0 implementation status
 
-## Implemented in the initial codebase
-- Android app shell using Kotlin and Jetpack Compose.
-- Local SQLite persistence for tasks, projects, notes, and CORE conversation history.
-- Task completion and deletion; project progress tracking.
-- OpenRouter chat request with configurable model ID.
-- API key encryption using AES-GCM with an Android Keystore key.
-- Android speech-recognition intent and Polish text-to-speech lifecycle setup.
-- Learning lesson starter set and historical-perspective interface.
-- GitHub Actions workflow for Android compilation and unit tests.
+## Implemented in source
 
-## Remaining before a production release
-- Run CI and fix any compile or runtime failures.
-- Add database migrations and automated repository/UI tests.
-- Add project milestones and dependency-aware task completion.
-- Add spaced repetition, answer checking, and a complete curriculum.
-- Add source discovery/search integration and citation validation for Research.
-- Add structured agent routing, memory controls, export, backup, and accessibility review.
-- Test on multiple Android versions and screen sizes.
-- Add privacy policy, data export/deletion review, app icon, and release signing setup.
+- Kotlin + Jetpack Compose Android application shell.
+- SQLite storage and version-2 migration for tasks, projects, notes, chat, project milestones and review cards.
+- CORE OpenRouter client with contextual chat history, specialist intent routing and actionable provider error messages.
+- User-managed local CORE memory with keyword relevance lookup and delete controls.
+- Daily task creation, completion and deletion.
+- Project progress, milestones, dependency-aware completion and milestone deletion handling.
+- Learning starter lessons, model-assisted answer feedback and flashcard creation.
+- Spaced-repetition scheduling with quality-based interval updates.
+- Research search using the public Wikipedia API, saved result summaries and source URLs.
+- Historical Council perspective selector with explicit historical reconstruction safeguards.
+- Android speech-recognition intent and Polish text-to-speech playback.
+- JSON backup and restore for tasks, projects, milestones, notes, review cards, CORE history and user memories. API keys are excluded.
+- Unit tests for intent routing and spaced-repetition rules.
+- GitHub Actions workflow for debug APK compilation and unit tests.
 
-Do not label features as production-ready until their tests pass. API keys and private data must never be committed.
+## Remaining release gates
+
+- Latest CI build and unit tests must pass.
+- Exercise all screens and flows on a physical Android device.
+- Add database and UI integration tests, including migration and backup/restore round trips.
+- Expand Learning into a full, verified curriculum with progress tracking and richer practice.
+- Expand Research beyond Wikipedia and add citation/source quality checks.
+- Improve project date handling, milestone editing and task-to-project links.
+- Review accessibility, screen-size behavior, error states and offline behavior.
+- Add app icon, privacy policy, release signing and distribution configuration.
+
+A source implementation is not proof of a production release. Do not mark the app production-ready until CI, device testing, privacy review and release checks are complete. Never commit API keys.
