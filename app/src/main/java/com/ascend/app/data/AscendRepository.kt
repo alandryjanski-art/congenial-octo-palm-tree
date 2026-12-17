@@ -40,9 +40,7 @@ class AscendRepository(context: Context) {
             }
             selected.asReversed()
         }
-        return ai.stream(key, model, listOf("system" to customPrompt.take(12_000)) + history) { delta ->
-            withContext(Dispatchers.Main.immediate) { onDelta(delta) }
-        }
+        return ai.stream(key, model, listOf("system" to customPrompt.take(12_000)) + history, onDelta)
     }
 
     suspend fun askStandalone(message: String, model: String): String = withContext(Dispatchers.IO) {

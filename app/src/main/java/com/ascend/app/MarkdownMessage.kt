@@ -12,7 +12,6 @@ import androidx.compose.ui.text.withStyle
 
 @Composable
 fun markdownMessage(source: String): AnnotatedString {
-    val body = MaterialTheme.colorScheme.onSurface
     val accent = MaterialTheme.colorScheme.primary
     return buildAnnotatedString {
         var inCode = false
