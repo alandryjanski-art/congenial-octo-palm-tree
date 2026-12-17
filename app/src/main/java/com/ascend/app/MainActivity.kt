@@ -34,6 +34,7 @@ import com.ascend.app.core.MemoryEntry
 import com.ascend.app.data.AscendPreferences
 import com.ascend.app.data.AscendRepository
 import com.ascend.app.data.ChatItem
+import com.ascend.app.data.Conversation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,6 +58,10 @@ private fun AscendChatApp() {
     val listState = rememberLazyListState()
 
     var chat by remember { mutableStateOf(emptyList<ChatItem>()) }
+    var conversations by remember { mutableStateOf(emptyList<Conversation>()) }
+    var activeConversationId by remember { mutableStateOf(0L) }
+    var historyOpen by remember { mutableStateOf(false) }
+    var editingMessageId by remember { mutableStateOf<Long?>(null) }
     var memories by remember { mutableStateOf(emptyList<MemoryEntry>()) }
     var input by remember { mutableStateOf("") }
     var model by remember { mutableStateOf(preferences.model()) }
@@ -75,7 +80,7 @@ private fun AscendChatApp() {
 
     fun refreshChat() {
         scope.launch(Dispatchers.IO) {
-            val result = repo.db.chat()
+            val result = if (activeConversationId == 0L) emptyList() else repo.db.chat(activeConversationId)
             withContext(Dispatchers.Main) { chat = result }
         }
     }
@@ -89,17 +94,24 @@ private fun AscendChatApp() {
 
     suspend fun sendMessage(raw: String) {
         val prompt = raw.trim()
-        if (prompt.isBlank() || busy) return
+        if (prompt.isBlank() || busy || activeConversationId == 0L) return
         busy = true
         status = null
         lastFailedPrompt = null
         streamingText = ""
         input = ""
         try {
-            withContext(Dispatchers.IO) { repo.db.addChat("user", prompt) }
+            withContext(Dispatchers.IO) {
+                val editingId = editingMessageId
+                if (editingId != null) {
+                    repo.db.updateMessage(editingId, prompt)
+                    repo.db.deleteMessagesAfter(activeConversationId, editingId)
+                } else repo.db.addChat("user", prompt, activeConversationId)
+            }
+            editingMessageId = null
             refreshChat()
-            val answer = repo.ask(prompt, model, instructions) { delta -> streamingText += delta }
-            withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer) }
+            val answer = repo.ask(prompt, model, instructions, activeConversationId) { delta -> streamingText += delta }
+            withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer, activeConversationId) }
             streamingText = ""
             refreshChat()
         } catch (e: Exception) {
@@ -133,12 +145,12 @@ private fun AscendChatApp() {
 
     suspend fun regenerateLastAnswer() {
         if (busy) return
-        val lastUser = withContext(Dispatchers.IO) { repo.db.chat().lastOrNull { it.role == "user" } } ?: return
+        val lastUser = withContext(Dispatchers.IO) { repo.db.chat(activeConversationId).lastOrNull { it.role == "user" } } ?: return
         busy = true
         status = null
         streamingText = ""
         try {
-            withContext(Dispatchers.IO) { repo.db.deleteLastAssistantMessage() }
+            withContext(Dispatchers.IO) { repo.db.deleteLastAssistantMessage(activeConversationId) }
             refreshChat()
             val answer = repo.ask(lastUser.message, model, instructions) { delta -> streamingText += delta }
             withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer) }
@@ -169,7 +181,7 @@ private fun AscendChatApp() {
         tts = engine
     }
     DisposableEffect(Unit) { onDispose { tts?.shutdown() } }
-    LaunchedEffect(chat.size, busy) {
+    LaunchedEffect(activeConversationId, chat.size, busy) {
         if (chat.isNotEmpty()) listState.animateScrollToItem(chat.lastIndex)
     }
 
@@ -196,6 +208,9 @@ private fun AscendChatApp() {
                         }
                     },
                     actions = {
+                        IconButton(onClick = { historyOpen = true; scope.launch(Dispatchers.IO) { val list = repo.db.conversations(); withContext(Dispatchers.Main) { conversations = list } } }) {
+                            Icon(Icons.Default.Forum, contentDescription = "Historia rozmów")
+                        }
                         IconButton(onClick = { memoryOpen = true; refreshMemories() }) {
                             Icon(Icons.Default.Psychology, contentDescription = "Pamięć AI")
                         }
@@ -234,7 +249,7 @@ private fun AscendChatApp() {
                                 value = input,
                                 onValueChange = { input = it },
                                 modifier = Modifier.weight(1f),
-                                placeholder = { Text("Napisz do swojego AI…") },
+                                placeholder = { Text(if (editingMessageId != null) "Edytuj wiadomość i wyślij ponownie…" else "Napisz do swojego AI…") },
                                 maxLines = 5,
                                 enabled = !busy,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -326,6 +341,7 @@ private fun AscendChatApp() {
                         items(chat, key = { it.id }) { message ->
                             ChatMessageCard(
                                 item = message,
+                                onEdit = { if (message.role == "user" && !busy) { input = message.message; editingMessageId = message.id } },
                                 onCopy = { clipboard.setText(AnnotatedString(message.message)); status = "Skopiowano wiadomość." },
                                 onSpeak = { tts?.speak(message.message, TextToSpeech.QUEUE_FLUSH, null, "ascend_reply") },
                                 onRegenerate = { scope.launch { regenerateLastAnswer() } },
@@ -351,6 +367,51 @@ private fun AscendChatApp() {
                 }
             }
         }
+    }
+
+
+    if (historyOpen) {
+        AlertDialog(
+            onDismissRequest = { historyOpen = false },
+            title = { Text("Twoje rozmowy") },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Każdy temat ma własną historię. Możesz wracać do poprzednich rozmów bez mieszania ich kontekstu.", style = MaterialTheme.typography.bodySmall)
+                    conversations.forEach { conversation ->
+                        Card(onClick = {
+                            scope.launch(Dispatchers.IO) {
+                                val messages = repo.db.chat(conversation.id)
+                                withContext(Dispatchers.Main) {
+                                    activeConversationId = conversation.id
+                                    chat = messages
+                                    editingMessageId = null
+                                    input = ""
+                                    status = null
+                                    historyOpen = false
+                                }
+                            }
+                        }, colors = CardDefaults.cardColors(containerColor = if (conversation.id == activeConversationId) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
+                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(conversation.title, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                    Text("${conversation.messageCount} wiadomości", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = {
+                                    scope.launch(Dispatchers.IO) {
+                                        repo.db.deleteConversation(conversation.id)
+                                        val list = repo.db.conversations()
+                                        val selected = list.firstOrNull { it.id == activeConversationId } ?: list.first()
+                                        val messages = repo.db.chat(selected.id)
+                                        withContext(Dispatchers.Main) { conversations = list; activeConversationId = selected.id; chat = messages }
+                                    }
+                                }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Usuń rozmowę") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { historyOpen = false }) { Text("Zamknij") } }
+        )
     }
 
 
@@ -520,12 +581,12 @@ private fun AscendChatApp() {
     if (clearConfirm) {
         AlertDialog(
             onDismissRequest = { clearConfirm = false },
-            title = { Text("Rozpocząć nową rozmowę?") },
-            text = { Text("Historia czatu zostanie wyczyszczona. Zapisane wspomnienia i ustawienia AI pozostaną bez zmian.") },
+            title = { Text("Wyczyścić tę rozmowę?") },
+            text = { Text("Wiadomości z tej rozmowy zostaną usunięte. Pozostałe rozmowy, pamięć i ustawienia pozostaną bez zmian.") },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch(Dispatchers.IO) {
-                        repo.db.clearChat()
+                        repo.db.clearChat(activeConversationId)
                         withContext(Dispatchers.Main) { chat = emptyList(); status = null; clearConfirm = false }
                     }
                 }) { Text("Nowa rozmowa") }
@@ -538,6 +599,7 @@ private fun AscendChatApp() {
 @Composable
 private fun ChatMessageCard(
     item: ChatItem,
+    onEdit: () -> Unit,
     onCopy: () -> Unit,
     onSpeak: () -> Unit,
     onRegenerate: () -> Unit,
@@ -554,6 +616,11 @@ private fun ChatMessageCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (isUser) "TY" else "ASCEND AI", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
+                if (isUser) {
+                    IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Edit, contentDescription = "Edytuj wiadomość", modifier = Modifier.size(18.dp))
+                    }
+                }
                 IconButton(onClick = onCopy, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Default.ContentCopy, contentDescription = "Kopiuj", modifier = Modifier.size(18.dp))
                 }
