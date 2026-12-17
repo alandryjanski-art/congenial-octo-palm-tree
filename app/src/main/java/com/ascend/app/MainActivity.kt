@@ -99,7 +99,7 @@ private fun AscendApp() {
                         Text("Twój asystent", style=MaterialTheme.typography.headlineMedium, modifier=Modifier.padding(vertical=12.dp))
                         LazyColumn(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             if(chat.isEmpty()) item { InfoCard("CORE 3.0", "Rozmowa, planowanie, nauka i projekty. Dodaj klucz OpenRouter w Więcej → Ustawienia, aby włączyć AI.") }
-                            items(chat) { item -> ChatBubble(item) }
+                            items(chat) { item -> ChatBubble(item, tts) }
                         }
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             OutlinedTextField(input, {input=it}, Modifier.weight(1f), placeholder={Text("Napisz do CORE…")}, maxLines=4)
@@ -157,7 +157,7 @@ private fun AscendApp() {
                             }
                         }
                     }
-                    Tab.LEARNING -> LearningScreen()
+                    Tab.LEARNING -> LearningScreen(repo, model)
                     Tab.MORE -> {
                         Header("Więcej", "Dodatkowe narzędzia ASCEND.")
                         LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -241,25 +241,5 @@ private fun AscendApp() {
             Text(if(item.role=="user") "TY" else "ASCEND",style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
             Text(item.message)
         }
-    }
-}
-@Composable private fun LearningScreen() {
-    val lessons=listOf(
-        "Chemia: atom i cząsteczka" to "Atom zawiera jądro z protonami i neutronami oraz elektrony. Liczba protonów określa pierwiastek.",
-        "Matematyka: równania liniowe" to "Równanie liniowe rozwiązujemy, wykonując te same działania po obu stronach znaku równości.",
-        "Historia: Polska w XX wieku" to "Analizuj przyczyny, przebieg i skutki wydarzeń, odróżniając fakty od interpretacji.",
-        "Geografia: mapa i skala" to "Skala mapy określa relację odległości na mapie do odległości w terenie."
-    )
-    var selected by remember { mutableStateOf(0) }
-    var answer by remember { mutableStateOf("") }
-    var feedback by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        Header("Learning", "Krótkie lekcje i samodzielna praktyka. Kolejne kursy będą rozbudowywane.")
-        lessons.forEachIndexed { index, lesson -> OutlinedButton(onClick={selected=index;feedback=null},Modifier.fillMaxWidth()) { Text(lesson.first) } }
-        InfoCard(lessons[selected].first,lessons[selected].second)
-        Text("Sprawdź się: wyjaśnij własnymi słowami, czego dotyczyła lekcja.")
-        OutlinedTextField(answer,{answer=it},Modifier.fillMaxWidth(),minLines=3)
-        Button(enabled=answer.isNotBlank(),onClick={feedback="Twoja odpowiedź została przygotowana do omówienia. Włącz CORE, aby otrzymać szczegółową ocenę."}) { Text("Zapisz odpowiedź") }
-        feedback?.let { Text(it,color=MaterialTheme.colorScheme.primary) }
     }
 }
