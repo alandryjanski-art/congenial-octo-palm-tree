@@ -4,6 +4,7 @@ import android.content.Context
 import com.ascend.app.ai.OpenRouterClient
 import com.ascend.app.core.CoreMemoryStore
 import com.ascend.app.core.CoreOrchestrator
+import com.ascend.app.core.UserProfileStore
 import com.ascend.app.security.SecretStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -12,8 +13,9 @@ class AscendRepository(context: Context) {
     val db = AscendDatabase(context)
     val secrets = SecretStore(context)
     val memory = CoreMemoryStore(context)
+    val profile = UserProfileStore(context)
     private val ai = OpenRouterClient()
-    private val orchestrator = CoreOrchestrator(memory)
+    private val orchestrator = CoreOrchestrator(memory, profile)
 
     suspend fun ask(
         message: String,

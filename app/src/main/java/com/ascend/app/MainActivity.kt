@@ -34,7 +34,6 @@ import com.ascend.app.core.MemoryEntry
 import com.ascend.app.data.AscendPreferences
 import com.ascend.app.data.AscendRepository
 import com.ascend.app.data.ChatItem
-import com.ascend.app.data.Conversation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,11 +57,10 @@ private fun AscendChatApp() {
     val listState = rememberLazyListState()
 
     var chat by remember { mutableStateOf(emptyList<ChatItem>()) }
-    var conversations by remember { mutableStateOf(emptyList<Conversation>()) }
     var activeConversationId by remember { mutableStateOf(0L) }
-    var historyOpen by remember { mutableStateOf(false) }
     var editingMessageId by remember { mutableStateOf<Long?>(null) }
     var memories by remember { mutableStateOf(emptyList<MemoryEntry>()) }
+    var profileText by remember { mutableStateOf("") }
     var input by remember { mutableStateOf("") }
     var model by remember { mutableStateOf(preferences.model()) }
     var instructions by remember { mutableStateOf(preferences.instructions()) }
@@ -71,6 +69,8 @@ private fun AscendChatApp() {
     var memoryContent by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var profileOpen by remember { mutableStateOf(false) }
+    var profileClearConfirm by remember { mutableStateOf(false) }
     var memoryOpen by remember { mutableStateOf(false) }
     var clearConfirm by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -94,7 +94,8 @@ private fun AscendChatApp() {
 
     suspend fun sendMessage(raw: String) {
         val prompt = raw.trim()
-        if (prompt.isBlank() || busy || activeConversationId == 0L) return
+        val conversationId = activeConversationId
+        if (prompt.isBlank() || busy || conversationId == 0L) return
         busy = true
         status = null
         lastFailedPrompt = null
@@ -105,13 +106,13 @@ private fun AscendChatApp() {
                 val editingId = editingMessageId
                 if (editingId != null) {
                     repo.db.updateMessage(editingId, prompt)
-                    repo.db.deleteMessagesAfter(activeConversationId, editingId)
-                } else repo.db.addChat("user", prompt, activeConversationId)
+                    repo.db.deleteMessagesAfter(conversationId, editingId)
+                } else repo.db.addChat("user", prompt, conversationId)
             }
             editingMessageId = null
             refreshChat()
-            val answer = repo.ask(prompt, model, instructions, activeConversationId) { delta -> streamingText += delta }
-            withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer, activeConversationId) }
+            val answer = repo.ask(prompt, model, instructions, conversationId) { delta -> streamingText += delta }
+            withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer, conversationId) }
             streamingText = ""
             refreshChat()
         } catch (e: Exception) {
@@ -125,13 +126,14 @@ private fun AscendChatApp() {
 
     suspend fun retryLastPrompt() {
         val prompt = lastFailedPrompt ?: return
-        if (busy) return
+        val conversationId = activeConversationId
+        if (busy || conversationId == 0L) return
         busy = true
         status = null
         streamingText = ""
         try {
-            val answer = repo.ask(prompt, model, instructions, activeConversationId) { delta -> streamingText += delta }
-            withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer, activeConversationId) }
+            val answer = repo.ask(prompt, model, instructions, conversationId) { delta -> streamingText += delta }
+            withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer, conversationId) }
             lastFailedPrompt = null
             streamingText = ""
             refreshChat()
@@ -144,16 +146,19 @@ private fun AscendChatApp() {
     }
 
     suspend fun regenerateLastAnswer() {
-        if (busy) return
-        val lastUser = withContext(Dispatchers.IO) { repo.db.chat(activeConversationId).lastOrNull { it.role == "user" } } ?: return
+        val conversationId = activeConversationId
+        if (busy || conversationId == 0L) return
+        val lastUser = withContext(Dispatchers.IO) {
+            repo.db.chat(conversationId).lastOrNull { it.role == "user" }
+        } ?: return
         busy = true
         status = null
         streamingText = ""
         try {
-            withContext(Dispatchers.IO) { repo.db.deleteLastAssistantMessage(activeConversationId) }
+            withContext(Dispatchers.IO) { repo.db.deleteLastAssistantMessage(conversationId) }
             refreshChat()
-            val answer = repo.ask(lastUser.message, model, instructions, activeConversationId) { delta -> streamingText += delta }
-            withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer, activeConversationId) }
+            val answer = repo.ask(lastUser.message, model, instructions, conversationId) { delta -> streamingText += delta }
+            withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer, conversationId) }
             lastFailedPrompt = null
             streamingText = ""
             refreshChat()
@@ -168,10 +173,14 @@ private fun AscendChatApp() {
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
-            var list = repo.db.conversations()
-            if (list.isEmpty()) { repo.db.createConversation(); list = repo.db.conversations() }
-            val selected = list.first()
-            withContext(Dispatchers.Main) { conversations = list; activeConversationId = selected.id; chat = repo.db.chat(selected.id) }
+            val mainConversationId = repo.db.ensureSingleMainConversation()
+            val savedProfile = repo.profile.profile()
+            val messages = repo.db.chat(mainConversationId)
+            withContext(Dispatchers.Main) {
+                activeConversationId = mainConversationId
+                chat = messages
+                profileText = savedProfile
+            }
         }
         refreshMemories()
         lateinit var engine: TextToSpeech
@@ -208,8 +217,11 @@ private fun AscendChatApp() {
                         }
                     },
                     actions = {
-                        IconButton(onClick = { historyOpen = true; scope.launch(Dispatchers.IO) { val list = repo.db.conversations(); withContext(Dispatchers.Main) { conversations = list } } }) {
-                            Icon(Icons.Default.Forum, contentDescription = "Historia rozmów")
+                        IconButton(onClick = {
+                            profileText = repo.profile.profile()
+                            profileOpen = true
+                        }) {
+                            Icon(Icons.Default.Person, contentDescription = "Profil użytkownika")
                         }
                         IconButton(onClick = { memoryOpen = true; refreshMemories() }) {
                             Icon(Icons.Default.Psychology, contentDescription = "Pamięć AI")
@@ -226,17 +238,13 @@ private fun AscendChatApp() {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_TEXT, transcript)
                                 }
-                                context.startActivity(Intent.createChooser(share, "Udostępnij rozmowę"))
-                            } else status = "Nie ma jeszcze rozmowy do udostępnienia."
+                                context.startActivity(Intent.createChooser(share, "Udostępnij główny czat"))
+                            } else status = "Nie ma jeszcze wiadomości do udostępnienia."
                         }) {
-                            Icon(Icons.Default.Share, contentDescription = "Udostępnij rozmowę")
+                            Icon(Icons.Default.Share, contentDescription = "Udostępnij główny czat")
                         }
-                        IconButton(onClick = { scope.launch(Dispatchers.IO) {
-                            val id = repo.db.createConversation()
-                            val list = repo.db.conversations()
-                            withContext(Dispatchers.Main) { conversations = list; activeConversationId = id; chat = emptyList(); editingMessageId = null; input = ""; status = null }
-                        } }) {
-                            Icon(Icons.Default.AddComment, contentDescription = "Nowa rozmowa")
+                        IconButton(onClick = { if (!busy) clearConfirm = true }) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = "Wyczyść główny czat")
                         }
                     }
                 )
@@ -369,93 +377,67 @@ private fun AscendChatApp() {
         }
     }
 
-
-    if (historyOpen) {
+    if (profileOpen) {
         AlertDialog(
-            onDismissRequest = { historyOpen = false },
-            title = { Text("Twoje rozmowy") },
+            onDismissRequest = { profileOpen = false },
+            title = { Text("Profil użytkownika") },
             text = {
-                Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Każdy temat ma własną historię. Możesz wracać do poprzednich rozmów bez mieszania ich kontekstu.", style = MaterialTheme.typography.bodySmall)
-                    conversations.forEach { conversation ->
-                        Card(onClick = {
-                            scope.launch(Dispatchers.IO) {
-                                val messages = repo.db.chat(conversation.id)
-                                withContext(Dispatchers.Main) {
-                                    activeConversationId = conversation.id
-                                    chat = messages
-                                    editingMessageId = null
-                                    input = ""
-                                    status = null
-                                    historyOpen = false
-                                }
-                            }
-                        }, colors = CardDefaults.cardColors(containerColor = if (conversation.id == activeConversationId) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
-                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(conversation.title, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                                    Text("${conversation.messageCount} wiadomości", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                IconButton(onClick = {
-                                    scope.launch(Dispatchers.IO) {
-                                        repo.db.deleteConversation(conversation.id)
-                                        val list = repo.db.conversations()
-                                        val selected = list.firstOrNull { it.id == activeConversationId } ?: list.first()
-                                        val messages = repo.db.chat(selected.id)
-                                        withContext(Dispatchers.Main) { conversations = list; activeConversationId = selected.id; chat = messages }
-                                    }
-                                }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Usuń rozmowę") }
-                            }
-                        }
-                    }
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "Wpisz informacje, cele i preferencje, które ASCEND ma uwzględniać. Profil jest przechowywany na tym urządzeniu i dołączany do zapytań wysyłanych do dostawcy AI.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = profileText,
+                        onValueChange = { profileText = it.take(5_000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Co ASCEND powinien o Tobie wiedzieć?") },
+                        minLines = 8,
+                        maxLines = 14
+                    )
+                    Text(
+                        "Nie wpisuj haseł, kluczy API, adresu domowego ani innych danych, których nie chcesz wysyłać do dostawcy modelu.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             },
-            confirmButton = { TextButton(onClick = { historyOpen = false }) { Text("Zamknij") } }
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        repo.profile.saveProfile(profileText)
+                        status = "Profil zapisany lokalnie."
+                        profileOpen = false
+                    }.onFailure { status = it.message ?: "Nie udało się zapisać profilu." }
+                }) { Text("Zapisz profil") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { profileClearConfirm = true }) { Text("Wyczyść") }
+                    TextButton(onClick = { profileOpen = false }) { Text("Zamknij") }
+                }
+            }
         )
     }
 
-
-    if (historyOpen) {
+    if (profileClearConfirm) {
         AlertDialog(
-            onDismissRequest = { historyOpen = false },
-            title = { Text("Twoje rozmowy") },
-            text = {
-                Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Każdy temat ma własną historię. Możesz wracać do poprzednich rozmów bez mieszania ich kontekstu.", style = MaterialTheme.typography.bodySmall)
-                    conversations.forEach { conversation ->
-                        Card(onClick = {
-                            scope.launch(Dispatchers.IO) {
-                                val messages = repo.db.chat(conversation.id)
-                                withContext(Dispatchers.Main) {
-                                    activeConversationId = conversation.id
-                                    chat = messages
-                                    editingMessageId = null
-                                    input = ""
-                                    status = null
-                                    historyOpen = false
-                                }
-                            }
-                        }, colors = CardDefaults.cardColors(containerColor = if (conversation.id == activeConversationId) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
-                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(conversation.title, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                                    Text("${conversation.messageCount} wiadomości", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                IconButton(onClick = {
-                                    scope.launch(Dispatchers.IO) {
-                                        repo.db.deleteConversation(conversation.id)
-                                        val list = repo.db.conversations()
-                                        val selected = list.firstOrNull { it.id == activeConversationId } ?: list.first()
-                                        val messages = repo.db.chat(selected.id)
-                                        withContext(Dispatchers.Main) { conversations = list; activeConversationId = selected.id; chat = messages }
-                                    }
-                                }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Usuń rozmowę") }
-                            }
-                        }
-                    }
-                }
+            onDismissRequest = { profileClearConfirm = false },
+            title = { Text("Usunąć profil?") },
+            text = { Text("Zapisane informacje o Tobie zostaną usunięte z pamięci aplikacji.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    repo.profile.clearProfile()
+                    profileText = ""
+                    profileClearConfirm = false
+                    profileOpen = false
+                    status = "Profil został usunięty."
+                }) { Text("Usuń profil") }
             },
-            confirmButton = { TextButton(onClick = { historyOpen = false }) { Text("Zamknij") } }
+            dismissButton = { TextButton(onClick = { profileClearConfirm = false }) { Text("Anuluj") } }
         )
     }
 
@@ -582,14 +564,14 @@ private fun AscendChatApp() {
         AlertDialog(
             onDismissRequest = { clearConfirm = false },
             title = { Text("Wyczyścić tę rozmowę?") },
-            text = { Text("Wiadomości z tej rozmowy zostaną usunięte. Pozostałe rozmowy, pamięć i ustawienia pozostaną bez zmian.") },
+            text = { Text("Wszystkie wiadomości z głównego czatu zostaną usunięte. Profil, pamięć i ustawienia pozostaną bez zmian.") },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch(Dispatchers.IO) {
                         repo.db.clearChat(activeConversationId)
                         withContext(Dispatchers.Main) { chat = emptyList(); status = null; clearConfirm = false }
                     }
-                }) { Text("Nowa rozmowa") }
+                }) { Text("Wyczyść czat") }
             },
             dismissButton = { TextButton(onClick = { clearConfirm = false }) { Text("Anuluj") } }
         )

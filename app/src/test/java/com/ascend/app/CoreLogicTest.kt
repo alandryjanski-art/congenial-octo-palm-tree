@@ -2,6 +2,7 @@ package com.ascend.app
 
 import com.ascend.app.core.AgentKind
 import com.ascend.app.core.AgentRouter
+import com.ascend.app.core.UserProfileStore
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -24,5 +25,10 @@ class CoreLogicTest {
     @Test
     fun ordinaryConversationUsesGeneralAssistant() {
         assertEquals(AgentKind.GENERAL, AgentRouter.route("Opowiedz ciekawostkę").agent)
+    }
+
+    @Test
+    fun profileHasABoundedMaximumLength() {
+        assertEquals(5_000, UserProfileStore.MAX_PROFILE_LENGTH)
     }
 }

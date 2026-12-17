@@ -24,6 +24,43 @@ class AscendDatabase(context: Context) : SQLiteOpenHelper(context, "ascend.db", 
     private fun createConversations(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS conversations(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL)")
     }
+
+    /**
+     * Merge legacy conversation threads into one persistent main chat.
+     * All chat rows are retained and keep their original global ID order.
+     */
+    fun ensureSingleMainConversation(): Long {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val existingId = db.rawQuery(
+                "SELECT id FROM conversations ORDER BY created ASC, id ASC LIMIT 1", null
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+            val now = System.currentTimeMillis()
+            val mainId = existingId ?: db.insertOrThrow(
+                "conversations",
+                null,
+                ContentValues().apply {
+                    put("title", "Czat główny")
+                    put("created", now)
+                    put("updated", now)
+                }
+            )
+            db.execSQL("UPDATE chat SET conversation_id=?", arrayOf(mainId))
+            db.delete("conversations", "id<>?", arrayOf(mainId.toString()))
+            db.update(
+                "conversations",
+                ContentValues().apply { put("title", "Czat główny") },
+                "id=?",
+                arrayOf(mainId.toString())
+            )
+            db.setTransactionSuccessful()
+            return mainId
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun conversations(): List<Conversation> = readableDatabase.rawQuery(
         "SELECT c.id,c.title,c.created,c.updated,(SELECT COUNT(*) FROM chat m WHERE m.conversation_id=c.id) FROM conversations c ORDER BY c.updated DESC", null
     ).use { cursor ->
