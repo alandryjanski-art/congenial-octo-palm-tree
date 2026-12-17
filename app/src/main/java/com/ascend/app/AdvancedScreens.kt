@@ -1,6 +1,6 @@
 package com.ascend.app
 
-import android.content.Intent
+import android.content.Intent\nimport android.speech.tts.TextToSpeech\nimport java.util.Locale
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
