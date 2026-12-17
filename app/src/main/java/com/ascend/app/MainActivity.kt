@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.ascend.app.daily.ReminderScheduler
@@ -216,7 +217,7 @@ private fun AscendApp() {
                                     }
                                     else -> {
                                         Header("Ustawienia", "Klucz API jest szyfrowany lokalnie przez Android Keystore.")
-                                        OutlinedTextField(apiKeyInput,{apiKeyInput=it},Modifier.fillMaxWidth(),label={Text("Klucz OpenRouter")},singleLine=true)
+                                        OutlinedTextField(apiKeyInput,{apiKeyInput=it},Modifier.fillMaxWidth(),label={Text("Klucz OpenRouter")},singleLine=true,visualTransformation=PasswordVisualTransformation())
                                         OutlinedTextField(model,{model=it},Modifier.fillMaxWidth(),label={Text("Identyfikator modelu")},singleLine=true)
                                         Button(onClick={repo.secrets.saveApiKey(apiKeyInput);apiKeyInput="";status="Zapisano ustawienia lokalnie."}) { Text("Zapisz klucz") }
                                         Text("Klucza nie wpisuj do GitHuba ani do rozmowy. W razie błędu sprawdź dostępność modelu i limit dostawcy.",style=MaterialTheme.typography.bodySmall)
