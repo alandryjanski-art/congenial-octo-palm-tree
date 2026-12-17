@@ -1,0 +1,260 @@
+package com.ascend.app
+
+import android.content.Intent
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.ascend.app.data.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { AscendApp() }
+    }
+}
+
+private enum class Tab(val title: String) { CORE("CORE"), DAILY("Dzień"), PROJECTS("Projekty"), LEARNING("Nauka"), MORE("Więcej") }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AscendApp() {
+    val context = LocalContext.current
+    val repo = remember { AscendRepository(context.applicationContext) }
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableStateOf(Tab.CORE) }
+    var subpage by remember { mutableStateOf("Research") }
+    var tasks by remember { mutableStateOf(emptyList<TaskItem>()) }
+    var projects by remember { mutableStateOf(emptyList<ProjectItem>()) }
+    var notes by remember { mutableStateOf(emptyList<NoteItem>()) }
+    var chat by remember { mutableStateOf(emptyList<ChatItem>()) }
+    var input by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var model by remember { mutableStateOf("openai/gpt-4o-mini") }
+    var showAdd by remember { mutableStateOf(false) }
+    var addTitle by remember { mutableStateOf("") }
+    var addDetail by remember { mutableStateOf("") }
+    var addDue by remember { mutableStateOf("") }
+    var apiKeyInput by remember { mutableStateOf("") }
+    var councilChoice by remember { mutableStateOf("Józef Piłsudski") }
+    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+
+    fun refresh() {
+        scope.launch(Dispatchers.IO) {
+            val t = repo.db.tasks(); val p = repo.db.projects(); val n = repo.db.notes(); val c = repo.db.chat()
+            withContext(Dispatchers.Main) { tasks=t; projects=p; notes=n; chat=c }
+        }
+    }
+    LaunchedEffect(Unit) {
+        refresh()
+        tts = TextToSpeech(context) { code -> if (code == TextToSpeech.SUCCESS) tts?.language = Locale("pl","PL") }
+    }
+    DisposableEffect(Unit) { onDispose { tts?.shutdown() } }
+
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) input = spoken
+        }
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF8DAAFF), secondary = androidx.compose.ui.graphics.Color(0xFF8EDBC3))) {
+        Scaffold(
+            topBar = { TopAppBar(title = { Column { Text("ASCEND", fontWeight = FontWeight.Bold); Text("Personal AI Operating System", style = MaterialTheme.typography.labelSmall) } }) },
+            bottomBar = {
+                NavigationBar {
+                    Tab.entries.forEach { item ->
+                        val icon = when(item) { Tab.CORE -> Icons.Default.AutoAwesome; Tab.DAILY -> Icons.Default.Today; Tab.PROJECTS -> Icons.Default.TrackChanges; Tab.LEARNING -> Icons.Default.School; Tab.MORE -> Icons.Default.MoreHoriz }
+                        NavigationBarItem(selected = tab == item, onClick = { tab=item }, icon = { Icon(icon, null) }, label = { Text(item.title) })
+                    }
+                }
+            }
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=16.dp)) {
+                status?.let { Text(it, color=MaterialTheme.colorScheme.primary, modifier=Modifier.padding(vertical=6.dp)) }
+                when(tab) {
+                    Tab.CORE -> {
+                        Text("Twój asystent", style=MaterialTheme.typography.headlineMedium, modifier=Modifier.padding(vertical=12.dp))
+                        LazyColumn(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            if(chat.isEmpty()) item { InfoCard("CORE 3.0", "Rozmowa, planowanie, nauka i projekty. Dodaj klucz OpenRouter w Więcej → Ustawienia, aby włączyć AI.") }
+                            items(chat) { item -> ChatBubble(item) }
+                        }
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            OutlinedTextField(input, {input=it}, Modifier.weight(1f), placeholder={Text("Napisz do CORE…")}, maxLines=4)
+                            IconButton(onClick={
+                                val intent=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE,"pl-PL")
+                                }
+                                runCatching { speechLauncher.launch(intent) }.onFailure { status="Rozpoznawanie mowy nie jest dostępne na tym urządzeniu." }
+                            }) { Icon(Icons.Default.Mic,"Dyktuj") }
+                            IconButton(enabled=!busy && input.isNotBlank(), onClick={
+                                val prompt=input.trim(); input=""; busy=true; status=null
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { repo.db.addChat("user",prompt) }
+                                    refresh()
+                                    try {
+                                        val answer=repo.ask(prompt,model)
+                                        withContext(Dispatchers.IO) { repo.db.addChat("assistant",answer) }
+                                        status=null
+                                    } catch(e:Exception) { status=e.message ?: "Nie udało się połączyć z AI." }
+                                    refresh(); busy=false
+                                }
+                            }) { Icon(Icons.Default.Send,"Wyślij") }
+                        }
+                        if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    Tab.DAILY -> {
+                        Header("Plan dnia", "Zadania zapisują się lokalnie na urządzeniu.")
+                        Button(onClick={showAdd=true; addTitle=""; addDetail=""; addDue=""}) { Icon(Icons.Default.Add,null); Spacer(Modifier.width(6.dp)); Text("Dodaj zadanie") }
+                        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            items(tasks) { task ->
+                                Card { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment=Alignment.CenterVertically) {
+                                    Checkbox(task.done,{done -> scope.launch(Dispatchers.IO){repo.db.toggleTask(task.id,done); refresh()}})
+                                    Column(Modifier.weight(1f)) { Text(task.title, fontWeight=FontWeight.SemiBold); if(task.detail.isNotBlank()) Text(task.detail, style=MaterialTheme.typography.bodySmall); if(task.due.isNotBlank()) Text("Termin: ${task.due}", style=MaterialTheme.typography.labelSmall) }
+                                    IconButton(onClick={scope.launch(Dispatchers.IO){repo.db.deleteTask(task.id);refresh()}}) { Icon(Icons.Default.Delete,"Usuń") }
+                                } }
+                            }
+                        }
+                    }
+                    Tab.PROJECTS -> {
+                        Header("Projekty", "Rozbijaj cele na mierzalny postęp.")
+                        Button(onClick={showAdd=true; addTitle=""; addDetail=""}) { Icon(Icons.Default.Add,null); Spacer(Modifier.width(6.dp)); Text("Nowy projekt") }
+                        LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                            items(projects) { project ->
+                                Card { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    Text(project.title, style=MaterialTheme.typography.titleMedium)
+                                    if(project.detail.isNotBlank()) Text(project.detail)
+                                    LinearProgressIndicator(progress={project.progress/100f}, modifier=Modifier.fillMaxWidth())
+                                    Row(verticalAlignment=Alignment.CenterVertically) {
+                                        Text("${project.progress}%")
+                                        Slider(project.progress.toFloat(),{v -> scope.launch(Dispatchers.IO){repo.db.setProjectProgress(project.id,v.toInt());refresh()}},Modifier.weight(1f))
+                                        IconButton(onClick={scope.launch(Dispatchers.IO){repo.db.deleteProject(project.id);refresh()}}) { Icon(Icons.Default.Delete,"Usuń") }
+                                    }
+                                } }
+                            }
+                        }
+                    }
+                    Tab.LEARNING -> LearningScreen()
+                    Tab.MORE -> {
+                        Header("Więcej", "Dodatkowe narzędzia ASCEND.")
+                        LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                            item { Button(onClick={subpage="Research"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Search,null); Text("  Research i notatki") } }
+                            item { Button(onClick={subpage="Rada Historyczna"},Modifier.fillMaxWidth()) { Icon(Icons.Default.AccountBalance,null); Text("  Rada Historyczna") } }
+                            item { Button(onClick={subpage="Ustawienia"},Modifier.fillMaxWidth()) { Icon(Icons.Default.Settings,null); Text("  Ustawienia AI i bezpieczeństwo") } }
+                            item {
+                                when(subpage) {
+                                    "Research" -> {
+                                        Header("Research", "Zapisuj własne notatki i adresy źródeł. Automatyczne wyszukiwanie online będzie osobną integracją.")
+                                        Button(onClick={showAdd=true; addTitle=""; addDetail=""; addDue=""}) { Text("Dodaj notatkę / źródło") }
+                                        notes.forEach { note -> Card { Column(Modifier.padding(12.dp)) { Text(note.title,fontWeight=FontWeight.Bold); Text(note.body); if(note.url.isNotBlank()) Text(note.url,color=MaterialTheme.colorScheme.primary); TextButton(onClick={scope.launch(Dispatchers.IO){repo.db.deleteNote(note.id);refresh()}}) { Text("Usuń") } } } }
+                                    }
+                                    "Rada Historyczna" -> {
+                                        Header("Rada Historyczna", "Wybierz perspektywę. To współczesna rekonstrukcja poglądów, nie autentyczne wypowiedzi.")
+                                        val people=listOf("Józef Piłsudski","Marek Aureliusz","Leonardo da Vinci","Niccolò Machiavelli","Benjamin Franklin","Winston Churchill","Maria Skłodowska-Curie","Mikołaj Kopernik")
+                                        people.forEach { name -> FilterChip(selected=councilChoice==name,onClick={councilChoice=name},label={Text(name)}) }
+                                        InfoCard(councilChoice, "Rada Historyczna będzie analizować problem przez pryzmat epoki, znanych działań i udokumentowanych poglądów tej postaci. Nie przypisuje jej wymyślonych cytatów.")
+                                        OutlinedTextField(input,{input=it},Modifier.fillMaxWidth(),label={Text("Temat do analizy")})
+                                        Button(enabled=input.isNotBlank(),onClick={val q="Przeanalizuj temat z perspektywy historycznej postaci: $councilChoice. Temat: $input. Oddziel fakty historyczne od ostrożnej rekonstrukcji."; input=q; tab=Tab.CORE}) { Text("Przekaż temat do CORE") }
+                                    }
+                                    else -> {
+                                        Header("Ustawienia", "Klucz API jest szyfrowany lokalnie przez Android Keystore.")
+                                        OutlinedTextField(apiKeyInput,{apiKeyInput=it},Modifier.fillMaxWidth(),label={Text("Klucz OpenRouter")},singleLine=true)
+                                        OutlinedTextField(model,{model=it},Modifier.fillMaxWidth(),label={Text("Identyfikator modelu")},singleLine=true)
+                                        Button(onClick={repo.secrets.saveApiKey(apiKeyInput);apiKeyInput="";status="Zapisano ustawienia lokalnie."}) { Text("Zapisz klucz") }
+                                        Text("Klucza nie wpisuj do GitHuba ani do rozmowy. W razie błędu sprawdź dostępność modelu i limit dostawcy.",style=MaterialTheme.typography.bodySmall)
+                                        TextButton(onClick={repo.secrets.saveApiKey("");status="Usunięto zapisany klucz."}) { Text("Usuń zapisany klucz") }
+                                        TextButton(onClick={scope.launch(Dispatchers.IO){repo.db.clearChat();refresh()}}) { Text("Wyczyść historię CORE") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if(showAdd) {
+        val isProject = tab == Tab.PROJECTS
+        val isNote = tab == Tab.MORE && subpage=="Research"
+        AlertDialog(
+            onDismissRequest={showAdd=false},
+            title={Text(when { isProject -> "Nowy projekt"; isNote -> "Nowa notatka"; else -> "Nowe zadanie" })},
+            text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(addTitle,{addTitle=it},label={Text("Tytuł")})
+                OutlinedTextField(addDetail,{addDetail=it},label={Text(if(isNote) "Treść" else "Opis")})
+                if(isNote) OutlinedTextField(addDue,{addDue=it},label={Text("Adres źródła (opcjonalnie)")})
+                else if(!isProject) OutlinedTextField(addDue,{addDue=it},label={Text("Termin (np. 2026-12-20)")})
+            }},
+            confirmButton={ TextButton(enabled=addTitle.isNotBlank(),onClick={
+                scope.launch(Dispatchers.IO) {
+                    when { isProject -> repo.db.addProject(addTitle,addDetail); isNote -> repo.db.addNote(addTitle,addDetail,addDue); else -> repo.db.addTask(addTitle,addDetail,addDue) }
+                    refresh()
+                }
+                showAdd=false
+            }) { Text("Zapisz") } },
+            dismissButton={TextButton(onClick={showAdd=false}) { Text("Anuluj") }}
+        )
+    }
+}
+
+@Composable private fun Header(title:String, subtitle:String) {
+    Column(Modifier.padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text(title,style=MaterialTheme.typography.headlineMedium)
+        Text(subtitle,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+@Composable private fun InfoCard(title:String, body:String) {
+    Card { Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) { Text(title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold); Text(body) } }
+}
+@Composable private fun ChatBubble(item:ChatItem) {
+    Card(colors=CardDefaults.cardColors(containerColor=if(item.role=="user") MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Text(if(item.role=="user") "TY" else "ASCEND",style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
+            Text(item.message)
+        }
+    }
+}
+@Composable private fun LearningScreen() {
+    val lessons=listOf(
+        "Chemia: atom i cząsteczka" to "Atom zawiera jądro z protonami i neutronami oraz elektrony. Liczba protonów określa pierwiastek.",
+        "Matematyka: równania liniowe" to "Równanie liniowe rozwiązujemy, wykonując te same działania po obu stronach znaku równości.",
+        "Historia: Polska w XX wieku" to "Analizuj przyczyny, przebieg i skutki wydarzeń, odróżniając fakty od interpretacji.",
+        "Geografia: mapa i skala" to "Skala mapy określa relację odległości na mapie do odległości w terenie."
+    )
+    var selected by remember { mutableStateOf(0) }
+    var answer by remember { mutableStateOf("") }
+    var feedback by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Header("Learning", "Krótkie lekcje i samodzielna praktyka. Kolejne kursy będą rozbudowywane.")
+        lessons.forEachIndexed { index, lesson -> OutlinedButton(onClick={selected=index;feedback=null},Modifier.fillMaxWidth()) { Text(lesson.first) } }
+        InfoCard(lessons[selected].first,lessons[selected].second)
+        Text("Sprawdź się: wyjaśnij własnymi słowami, czego dotyczyła lekcja.")
+        OutlinedTextField(answer,{answer=it},Modifier.fillMaxWidth(),minLines=3)
+        Button(enabled=answer.isNotBlank(),onClick={feedback="Twoja odpowiedź została przygotowana do omówienia. Włącz CORE, aby otrzymać szczegółową ocenę."}) { Text("Zapisz odpowiedź") }
+        feedback?.let { Text(it,color=MaterialTheme.colorScheme.primary) }
+    }
+}
