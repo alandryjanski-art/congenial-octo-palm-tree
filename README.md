@@ -6,7 +6,7 @@ Android personal AI workspace built around one main chat, local profile and memo
 - One persistent main chat; previous conversations are consolidated without deleting messages.
 - OpenRouter-compatible streaming tool calls, with a bounded four-round execution loop.
 - Specialist routing for learning, planning, research, projects, files, analysis and general chat.
-- Calculator, local date/time, public web search, local memory search/save, project and task management, document search/read.
+- Calculator, local date/time, public web search, local memory search/save, project and task management, editable memory, document search/read/create.
 - Local project/task database with statuses, priorities, optional due dates and project associations.
 - Import and text extraction for PDF, DOCX, TXT, Markdown, CSV, JSON, XML and HTML.
 - Editable personal profile and user-managed memory.

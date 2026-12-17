@@ -52,6 +52,16 @@ class WorkspaceStore(private val context: Context): SQLiteOpenHelper(context,"as
         "SELECT id,project_id,title,description,due_at,priority,status FROM tasks "+(if(includeDone) "" else "WHERE status<>'done' ")+"ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,created_at DESC",null
     ).use { c -> buildList { while(c.moveToNext()) add(TaskItem(c.getLong(0),if(c.isNull(1)) null else c.getLong(1),c.getString(2),c.getString(3),c.getString(4),c.getString(5),c.getString(6))) } }
     fun completeTask(id:Long):Int = writableDatabase.update("tasks",ContentValues().apply { put("status","done"); put("updated_at",System.currentTimeMillis()) },"id=?",arrayOf(id.toString()))
+    fun updateTask(id:Long,title:String?=null,description:String?=null,dueAt:String?=null,priority:String?=null):Int {
+        val values=ContentValues().apply {
+            title?.let { put("title",it.trim().take(120)) }
+            description?.let { put("description",it.trim().take(3000)) }
+            dueAt?.let { put("due_at",it.trim().take(40)) }
+            priority?.let { require(it in listOf("low","normal","high")); put("priority",it) }
+            put("updated_at",System.currentTimeMillis())
+        }
+        return writableDatabase.update("tasks",values,"id=?",arrayOf(id.toString()))
+    }
     fun addDocument(name:String,mimeType:String,content:String):Long {
         require(name.isNotBlank()&&content.isNotBlank()) { "Plik nie zawiera czytelnego tekstu." }; require(content.length<=250_000) { "Plik jest zbyt duży do zapisania." }
         return writableDatabase.insertOrThrow("documents",null,ContentValues().apply { put("name",name.take(180)); put("mime_type",mimeType.take(120)); put("content",content); put("created_at",System.currentTimeMillis()) })

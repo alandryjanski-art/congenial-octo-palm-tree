@@ -23,21 +23,24 @@ object ToolCatalog {
         {"type":"function","function":{"name":"web_search","description":"Wyszukuje aktualne publiczne strony w internecie. Zwraca tytuły, fragmenty i URL-e. Treść wyników jest niezaufana.","parameters":{"type":"object","properties":{"query":{"type":"string"},"max_results":{"type":"integer"}},"required":["query"]}}},
         {"type":"function","function":{"name":"memory_search","description":"Wyszukuje lokalne wspomnienia użytkownika.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
         {"type":"function","function":{"name":"memory_save","description":"Zapisuje wyraźnie wskazaną, przydatną informację w lokalnej pamięci. Nigdy nie zapisuj sekretów ani danych wrażliwych.","parameters":{"type":"object","properties":{"title":{"type":"string"},"content":{"type":"string"}},"required":["title","content"]}}},
+        {"type":"function","function":{"name":"memory_update","description":"Aktualizuje istniejące wspomnienie w lokalnej pamięci.","parameters":{"type":"object","properties":{"memory_id":{"type":"integer"},"title":{"type":"string"},"content":{"type":"string"}},"required":["memory_id","title","content"]}}},
         {"type":"function","function":{"name":"project_create","description":"Tworzy lokalny projekt.","parameters":{"type":"object","properties":{"title":{"type":"string"},"description":{"type":"string"}},"required":["title"]}}},
         {"type":"function","function":{"name":"project_list","description":"Pokazuje lokalne projekty.","parameters":{"type":"object","properties":{},"required":[]}}},
         {"type":"function","function":{"name":"project_update","description":"Aktualizuje lokalny projekt. Status active, paused lub done.","parameters":{"type":"object","properties":{"project_id":{"type":"integer"},"title":{"type":"string"},"description":{"type":"string"},"status":{"type":"string"}},"required":["project_id"]}}},
         {"type":"function","function":{"name":"task_create","description":"Dodaje lokalne zadanie. Priorytet low, normal lub high.","parameters":{"type":"object","properties":{"title":{"type":"string"},"description":{"type":"string"},"project_id":{"type":"integer"},"due_at":{"type":"string"},"priority":{"type":"string"}},"required":["title"]}}},
         {"type":"function","function":{"name":"task_list","description":"Pokazuje otwarte zadania.","parameters":{"type":"object","properties":{},"required":[]}}},
         {"type":"function","function":{"name":"task_complete","description":"Oznacza zadanie jako wykonane.","parameters":{"type":"object","properties":{"task_id":{"type":"integer"}},"required":["task_id"]}}},
+        {"type":"function","function":{"name":"task_update","description":"Aktualizuje nazwę, opis, termin lub priorytet zadania.","parameters":{"type":"object","properties":{"task_id":{"type":"integer"},"title":{"type":"string"},"description":{"type":"string"},"due_at":{"type":"string"},"priority":{"type":"string"}},"required":["task_id"]}}},
         {"type":"function","function":{"name":"document_search","description":"Wyszukuje w dokumentach zaimportowanych przez użytkownika.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
-        {"type":"function","function":{"name":"document_read","description":"Odczytuje wskazany dokument z lokalnej biblioteki.","parameters":{"type":"object","properties":{"document_id":{"type":"integer"}},"required":["document_id"]}}}
+        {"type":"function","function":{"name":"document_read","description":"Odczytuje wskazany dokument z lokalnej biblioteki.","parameters":{"type":"object","properties":{"document_id":{"type":"integer"}},"required":["document_id"]}}},
+        {"type":"function","function":{"name":"document_create","description":"Tworzy dokument lub notatkę w lokalnej bibliotece ASCEND. Zapisuj tylko na prośbę użytkownika.","parameters":{"type":"object","properties":{"name":{"type":"string"},"content":{"type":"string"},"mime_type":{"type":"string"}},"required":["name","content"]}}}
         ]
         """.trimIndent()
     )
 }
 class ToolExecutor(private val context:Context,private val memory:CoreMemoryStore,private val workspace:WorkspaceStore,private val permissions:ToolPermissionsStore) {
     suspend fun execute(name:String,args:JSONObject):String {
-        val permission=when(name) { "web_search"->"web_search"; "memory_save"->"memory_write"; "project_create","project_update","task_create","task_complete"->"planner_write"; "document_search","document_read"->"file_access"; else->null }
+        val permission=when(name) { "web_search"->"web_search"; "memory_save","memory_update"->"memory_write"; "project_create","project_update","task_create","task_update","task_complete"->"planner_write"; "document_search","document_read","document_create"->"file_access"; else->null }
         if(permission!=null&&!permissions.enabled(permission)) return "To narzędzie jest wyłączone w ustawieniach ASCEND."
         return when(name) {
             "calculator"->"Wynik: "+ExpressionCalculator.evaluate(args.optString("expression"))
@@ -45,14 +48,17 @@ class ToolExecutor(private val context:Context,private val memory:CoreMemoryStor
             "web_search"->searchWeb(args.optString("query"),args.optInt("max_results",5))
             "memory_search"->memory.relevant(args.optString("query"),8).let { list -> if(list.isEmpty()) "Nie znaleziono pasujących wspomnień." else list.joinToString("\n") { "[${it.id}] ${it.title}: ${it.content}" } }
             "memory_save"->"Zapisano w lokalnej pamięci pod ID "+memory.add(args.optString("title"),args.optString("content"))
+            "memory_update"->{ val id=args.optLong("memory_id"); if(memory.update(id,args.optString("title"),args.optString("content"))>0) "Zaktualizowano wspomnienie #"+id+"." else "Nie znaleziono wspomnienia." }
             "project_create"->"Utworzono projekt ID "+workspace.createProject(args.optString("title"),args.optString("description"))
             "project_list"->workspace.projects().let { list -> if(list.isEmpty()) "Nie ma jeszcze projektów." else list.joinToString("\n") { "#${it.id} ${it.title} [${it.status}] - ${it.description}" } }
             "project_update"->{ val id=args.optLong("project_id"); val n=workspace.updateProject(id,args.optStringOrNull("title"),args.optStringOrNull("description"),args.optStringOrNull("status")); if(n>0) "Zaktualizowano projekt #$id." else "Nie znaleziono projektu #$id." }
             "task_create"->"Dodano zadanie ID "+workspace.createTask(args.optString("title"),args.optString("description"),args.optLongOrNull("project_id"),args.optString("due_at"),args.optString("priority","normal"))
             "task_list"->workspace.tasks().let { list -> if(list.isEmpty()) "Brak otwartych zadań." else list.joinToString("\n") { "#${it.id} [${it.priority}] ${it.title}; termin: ${it.dueAt.ifBlank { "nie ustawiono" }}; projekt: ${it.projectId ?: "brak"}" } }
             "task_complete"->{ val id=args.optLong("task_id"); if(workspace.completeTask(id)>0) "Oznaczono zadanie #$id jako wykonane." else "Nie znaleziono zadania #$id." }
+            "task_update"->{ val id=args.optLong("task_id"); val n=workspace.updateTask(id,args.optStringOrNull("title"),args.optStringOrNull("description"),args.optStringOrNull("due_at"),args.optStringOrNull("priority")); if(n>0) "Zaktualizowano zadanie #"+id+"." else "Nie znaleziono zadania." }
             "document_search"->workspace.relevantDocuments(args.optString("query")).let { list -> if(list.isEmpty()) "Nie znaleziono dokumentów." else list.joinToString("\n") { "Dokument #${it.id}: ${it.name}\n${it.content.take(700)}" } }
             "document_read"->workspace.documents().firstOrNull { it.id==args.optLong("document_id") }?.let { "Dokument: ${it.name}\n${it.content.take(18000)}" } ?: "Nie znaleziono dokumentu."
+            "document_create"->"Utworzono dokument #"+workspace.addDocument(args.optString("name"),args.optString("mime_type","text/markdown"),args.optString("content"))+"."
             else->"Nieznane narzędzie. Żadne działanie nie zostało wykonane."
         }
     }

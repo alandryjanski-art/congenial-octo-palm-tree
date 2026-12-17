@@ -505,6 +505,13 @@ private fun AscendChatApp() {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(document.name + " (ID " + document.id + ")", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                             IconButton(onClick = {
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = document.mimeType.ifBlank { "text/plain" }
+                                    putExtra(Intent.EXTRA_TEXT, document.content)
+                                }
+                                context.startActivity(Intent.createChooser(share, "Udostępnij dokument"))
+                            }) { Icon(Icons.Default.Share, contentDescription = "Udostępnij dokument") }
+                            IconButton(onClick = {
                                 scope.launch(Dispatchers.IO) {
                                     repo.workspace.deleteDocument(document.id)
                                     val updated = repo.workspace.documents()
