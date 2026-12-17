@@ -38,10 +38,15 @@ object BackupManager {
     fun restore(db: AscendDatabase, memory: CoreMemoryStore, json: String): Int {
         val root=JSONObject(json)
         require(root.optString("format")=="ASCEND_BACKUP") { "Nieprawidłowy plik kopii ASCEND." }
+        val version=root.optInt("schemaVersion",2)
+        require(version in 2..3) { "Ta wersja kopii ASCEND nie jest obsługiwana." }
         val sql=db.writableDatabase
+        val memoryDb=memory.writableDatabase
         var count=0
         sql.beginTransaction()
         try {
+            memoryDb.beginTransaction()
+            try {
             val tasks=root.optJSONArray("tasks") ?: JSONArray()
             for(i in 0 until tasks.length()){val o=tasks.getJSONObject(i);sql.insertOrThrow("tasks",null,ContentValues().apply{put("title",o.optString("title"));put("detail",o.optString("detail"));put("due",o.optString("due"));put("done",if(o.optBoolean("done"))1 else 0)});count++}
             val projects=root.optJSONArray("projects") ?: JSONArray()
@@ -62,10 +67,12 @@ object BackupManager {
             for(i in 0 until cards.length()){val o=cards.getJSONObject(i);sql.insertOrThrow("review_cards",null,ContentValues().apply{put("prompt",o.optString("prompt"));put("answer",o.optString("answer"));put("interval_days",o.optInt("intervalDays"));put("ease",o.optDouble("ease",2.5));put("repetitions",o.optInt("repetitions"));put("due_at",o.optLong("dueAt",System.currentTimeMillis()))});count++}
             val chat=root.optJSONArray("chat") ?: JSONArray()
             for(i in 0 until chat.length()){val o=chat.getJSONObject(i);sql.insertOrThrow("chat",null,ContentValues().apply{put("role",o.optString("role"));put("message",o.optString("message"));put("created",o.optLong("created",System.currentTimeMillis()))});count++}
+            val memories=root.optJSONArray("memories") ?: JSONArray()
+            for(i in 0 until memories.length()){val o=memories.getJSONObject(i);memory.add(o.optString("title"),o.optString("content"));count++}
             sql.setTransactionSuccessful()
+            memoryDb.setTransactionSuccessful()
+            } finally { memoryDb.endTransaction() }
         } finally { sql.endTransaction() }
-        val memories=root.optJSONArray("memories") ?: JSONArray()
-        for(i in 0 until memories.length()){val o=memories.getJSONObject(i);memory.add(o.optString("title"),o.optString("content"));count++}
         return count
     }
 }
