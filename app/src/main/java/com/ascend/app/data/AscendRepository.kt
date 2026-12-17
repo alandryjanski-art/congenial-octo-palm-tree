@@ -19,7 +19,7 @@ class AscendRepository(context: Context) {
         val key = secrets.apiKey() ?: throw IllegalStateException("Dodaj klucz OpenRouter w Ustawieniach.")
         val (_, basePrompt) = orchestrator.buildContext(message)
         val customPrompt = userInstructions.trim().take(2_000).let { custom ->
-            if (custom.isBlank()) basePrompt else "$basePrompt\\n\\nDodatkowe preferencje użytkownika (uwzględniaj, jeśli są bezpieczne i pasują do prośby):\\n$custom"
+            if (custom.isBlank()) basePrompt else "$basePrompt\n\nDodatkowe preferencje użytkownika (uwzględniaj, jeśli są bezpieczne i pasują do prośby):\n$custom"
         }
         val history = db.chat().takeLast(16).map { it.role to it.message }
         ai.complete(key, model, listOf("system" to customPrompt) + history)
