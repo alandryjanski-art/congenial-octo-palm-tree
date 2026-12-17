@@ -235,7 +235,7 @@ private fun AscendApp() {
 @Composable private fun InfoCard(title:String, body:String) {
     Card { Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) { Text(title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold); Text(body) } }
 }
-@Composable private fun ChatBubble(item:ChatItem) {
+@Composable private fun ChatBubble(item:ChatItem, tts: TextToSpeech?) {
     Card(colors=CardDefaults.cardColors(containerColor=if(item.role=="user") MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Text(if(item.role=="user") "TY" else "ASCEND",style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
