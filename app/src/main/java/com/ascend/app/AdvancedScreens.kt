@@ -126,14 +126,14 @@ fun BackupScreen(repo: AscendRepository) {
     val context= LocalContext.current
     var status by remember { mutableStateOf<String?>(null) }
     val create= rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
-        if(uri!=null) runCatching{context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use{it.write(BackupManager.export(repo.db))};status="Kopia zapasowa została wyeksportowana."}.onFailure{status="Nie udało się zapisać kopii: ${it.message}"}
+        if(uri!=null) runCatching{context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use{it.write(BackupManager.export(repo.db,repo.memory))};status="Kopia zapasowa została wyeksportowana."}.onFailure{status="Nie udało się zapisać kopii: ${it.message}"}
     }
     val open= rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-        if(uri!=null) runCatching{val json=context.contentResolver.openInputStream(uri)!!.bufferedReader().use{it.readText()};val count=BackupManager.import(repo.db,json);status="Zaimportowano $count elementów. Import dodaje dane, nie usuwa obecnych."}.onFailure{status="Import nie powiódł się: ${it.message}"}
+        if(uri!=null) runCatching{val json=context.contentResolver.openInputStream(uri)!!.bufferedReader().use{it.readText()};val count=BackupManager.import(repo.db,repo.memory,json);status="Zaimportowano $count elementów. Import dodaje dane, nie usuwa obecnych."}.onFailure{status="Import nie powiódł się: ${it.message}"}
     }
     Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text("Kopie zapasowe",style=MaterialTheme.typography.headlineMedium)
-        Text("Eksport obejmuje zadania, projekty, etapy, notatki i fiszki. Historia czatu i klucz API nie są eksportowane.")
+        Text("Eksport obejmuje zadania, projekty, etapy, notatki, fiszki, historię CORE i pamięć. Klucz API nigdy nie trafia do kopii.")
         Button(onClick={create.launch("ASCEND-backup.json")},modifier=Modifier.fillMaxWidth()){Text("Eksportuj kopię JSON")}
         OutlinedButton(onClick={open.launch(arrayOf("application/json","text/json"))},modifier=Modifier.fillMaxWidth()){Text("Importuj kopię JSON")}
         status?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
