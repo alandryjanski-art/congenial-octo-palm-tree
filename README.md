@@ -1,36 +1,39 @@
-# ASCEND AI
+# ASCEND AI 10.0
 
-ASCEND AI is a focused Android AI chat application powered by OpenRouter.
+ASCEND AI is a focused Android AI workspace built around one powerful, persistent chat. It connects to OpenRouter and keeps user-controlled conversation history, memory and settings on the device.
 
-## Chat experience
+## Chat and conversation workspace
 
-- Live streaming responses, rendered as the model generates them.
+- Live streaming responses with incremental rendering.
+- Multiple independent conversations, each with its own local history and context.
+- Automatic conversation titles based on the first user message.
+- Searchable conversation archive and conversation renaming.
+- Edit an earlier user message and regenerate the thread from that point.
+- Retry failed responses and regenerate the latest assistant answer.
+- Copy messages, share a conversation and read assistant responses aloud.
 - Markdown-style formatting for headings, lists, bold text, inline code and fenced code blocks.
-- Persistent local multi-turn chat history.
-- Retry after provider errors and regenerate the latest assistant answer.
-- Copy individual messages and share a conversation through Android's share sheet.
-- Polish speech input and text-to-speech playback.
-- Suggested starter prompts and keyboard send action.
+- Polish speech input and keyboard send action.
 
-## AI controls
+## Personal AI controls
 
-- Choose an OpenRouter model by its model identifier.
-- Add personal instructions for the assistant.
-- Maintain a user-managed local memory: review, add and delete saved facts.
-- Route requests through lightweight learning, planning, research and project-oriented system guidance.
-- Keep recent context within a bounded message and character budget to avoid unbounded prompt growth.
+- OpenRouter model selection by model identifier.
+- Encrypted local API key storage using Android Keystore and AES-GCM.
+- Personal assistant instructions.
+- User-managed memory with add, edit, review and delete controls.
+- Lightweight request routing for learning, planning, research and project-oriented guidance.
+- Bounded recent-context window to avoid sending unbounded chat history.
 
-## Privacy
+## Privacy and data
 
-Chat history and memories are stored in the app's local databases. When sending a prompt, the configured model provider receives the current prompt, selected recent conversation context, relevant saved memories and personal instructions. The API key is encrypted locally with AES-GCM and Android Keystore. Never commit the key or paste it into source code.
+Conversation history, conversation titles, memories and preferences are stored locally in the app's private storage. A request to OpenRouter includes the current conversation's recent messages, relevant saved memories, the current prompt and personal instructions. The configured model provider receives this content to generate a response.
 
-Starting a new chat clears conversation history only. Saved memories and AI settings remain available. Users can review and delete memories from the chat screen.
+The API key is encrypted locally and must never be committed to the repository. New installations create the conversation schema. Existing version 5 databases are upgraded non-destructively: their previous chat is preserved as a conversation.
 
-New installations create a chat-only database. Upgrading an existing installation preserves existing database tables and stored data.
+Deleting a conversation removes only that conversation. Starting a new conversation does not delete other conversations, memories or settings.
 
 ## Build and verification
 
-The project uses JDK 17, Android SDK 35, Kotlin and Jetpack Compose. GitHub Actions runs `:app:assembleDebug`, `:app:testDebugUnitTest` and `:app:lintDebug`. CI success verifies compilation, unit tests and lint, but does not replace testing on a physical Android device.
+The project uses JDK 17, Android SDK 35, Kotlin and Jetpack Compose. GitHub Actions runs `:app:assembleDebug`, `:app:testDebugUnitTest` and `:app:lintDebug`. CI success verifies compilation, unit tests and lint; it does not replace testing on a physical Android device.
 
 ## OpenRouter setup
 
