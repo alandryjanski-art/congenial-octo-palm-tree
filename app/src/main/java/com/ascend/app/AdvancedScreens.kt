@@ -159,7 +159,7 @@ fun ReviewScreen(repo: AscendRepository) {
         Text("Fiszki wracają w odpowiednim odstępie czasu. Oceń, jak łatwo przypomniałeś sobie odpowiedź.")
         OutlinedTextField(prompt,{prompt=it},Modifier.fillMaxWidth(),label={Text("Pytanie / pojęcie")})
         OutlinedTextField(answer,{answer=it},Modifier.fillMaxWidth(),label={Text("Odpowiedź")})
-        Button(enabled=prompt.isNotBlank()&&answer.isNotBlank(),onClick={repo.db.addReviewCard(prompt,answer);prompt="";answer="";cards=repo.db.dueReviewCards();status="Fiszka dodana."},modifier=Modifier.fillMaxWidth()){Text("Dodaj fiszkę")}
+        Button(enabled=prompt.isNotBlank()&&answer.isNotBlank(),onClick={val q=prompt.trim();val a=answer.trim();scope.launch(Dispatchers.IO){repo.db.addReviewCard(q,a);val refreshed=repo.db.dueReviewCards();withContext(Dispatchers.Main){prompt="";answer="";cards=refreshed;status="Fiszka dodana."}}},modifier=Modifier.fillMaxWidth()){Text("Dodaj fiszkę")}
         status?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
         Text("Do powtórki: ${cards.size}")
         TextButton(onClick={scope.launch(Dispatchers.IO){val loaded=repo.db.allReviewCards();withContext(Dispatchers.Main){allCards=loaded;showAllCards=true}}}){Text("Zarządzaj wszystkimi fiszkami")}
@@ -177,8 +177,8 @@ fun ReviewScreen(repo: AscendRepository) {
                             scope.launch(Dispatchers.IO){repo.db.updateReviewCard(card.copy(intervalDays=next.intervalDays,ease=next.ease,repetitions=next.repetitions,dueAt=next.dueAt));val refreshed=repo.db.dueReviewCards();withContext(Dispatchers.Main){cards=refreshed;showAnswer=false}}
                         }){Text(quality.toString())}}
                     }
-                    TextButton(onClick={scope.launch(Dispatchers.IO){repo.db.deleteReviewCard(card.id);val refreshed=repo.db.dueReviewCards();withContext(Dispatchers.Main){cards=refreshed;showAnswer=false;status="Usunięto fiszkę."}}}){Icon(Icons.Default.Delete,null);Text("Usuń fiszkę")}
                 }
+                TextButton(onClick={scope.launch(Dispatchers.IO){repo.db.deleteReviewCard(card.id);val refreshed=repo.db.dueReviewCards();withContext(Dispatchers.Main){cards=refreshed;showAnswer=false;status="Usunięto fiszkę."}}}){Icon(Icons.Default.Delete,null);Text("Usuń fiszkę")}
             } }
         } else Text("Na dziś nie ma zaległych fiszek. Możesz dodać nowe powyżej.")
     }
