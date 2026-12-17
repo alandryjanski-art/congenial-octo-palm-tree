@@ -2,6 +2,7 @@ package com.ascend.app
 
 import android.content.Intent
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -34,6 +35,8 @@ import com.ascend.app.core.MemoryEntry
 import com.ascend.app.data.AscendPreferences
 import com.ascend.app.data.AscendRepository
 import com.ascend.app.data.ChatItem
+import com.ascend.app.data.ProjectItem
+import com.ascend.app.data.TaskItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,6 +64,16 @@ private fun AscendChatApp() {
     var editingMessageId by remember { mutableStateOf<Long?>(null) }
     var memories by remember { mutableStateOf(emptyList<MemoryEntry>()) }
     var profileText by remember { mutableStateOf("") }
+    var workspaceOpen by remember { mutableStateOf(false) }
+    var projects by remember { mutableStateOf(emptyList<ProjectItem>()) }
+    var tasks by remember { mutableStateOf(emptyList<TaskItem>()) }
+    var projectTitle by remember { mutableStateOf("") }
+    var projectDescription by remember { mutableStateOf("") }
+    var taskTitle by remember { mutableStateOf("") }
+    var allowWebSearch by remember { mutableStateOf(repo.permissions.enabled("web_search")) }
+    var allowMemoryWrite by remember { mutableStateOf(repo.permissions.enabled("memory_write")) }
+    var allowPlannerWrite by remember { mutableStateOf(repo.permissions.enabled("planner_write")) }
+    var allowFileAccess by remember { mutableStateOf(repo.permissions.enabled("file_access")) }
     var input by remember { mutableStateOf("") }
     var model by remember { mutableStateOf(preferences.model()) }
     var instructions by remember { mutableStateOf(preferences.instructions()) }
@@ -89,6 +102,14 @@ private fun AscendChatApp() {
         scope.launch(Dispatchers.IO) {
             val result = repo.memory.all()
             withContext(Dispatchers.Main) { memories = result }
+        }
+    }
+
+    fun refreshWorkspace() {
+        scope.launch(Dispatchers.IO) {
+            val loadedProjects = repo.workspace.projects()
+            val loadedTasks = repo.workspace.tasks()
+            withContext(Dispatchers.Main) { projects = loadedProjects; tasks = loadedTasks }
         }
     }
 
@@ -201,6 +222,23 @@ private fun AscendChatApp() {
         }
     }
 
+    val documentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val displayName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    } ?: "Dokument"
+                    val id = withContext(Dispatchers.IO) { repo.workspace.importDocument(context.contentResolver, uri, displayName) }
+                    status = "Zaimportowano dokument #" + id + ": " + displayName
+                    refreshWorkspace()
+                } catch (e: Exception) {
+                    status = e.message ?: "Nie udało się zaimportować dokumentu."
+                }
+            }
+        }
+    }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = androidx.compose.ui.graphics.Color(0xFF9BB5FF),
@@ -222,6 +260,9 @@ private fun AscendChatApp() {
                             profileOpen = true
                         }) {
                             Icon(Icons.Default.Person, contentDescription = "Profil użytkownika")
+                        }
+                        IconButton(onClick = { workspaceOpen = true; refreshWorkspace() }) {
+                            Icon(Icons.Default.FolderOpen, contentDescription = "Projekty, zadania i pliki")
                         }
                         IconButton(onClick = { memoryOpen = true; refreshMemories() }) {
                             Icon(Icons.Default.Psychology, contentDescription = "Pamięć AI")
@@ -377,6 +418,91 @@ private fun AscendChatApp() {
         }
     }
 
+
+    if (workspaceOpen) {
+        AlertDialog(
+            onDismissRequest = { workspaceOpen = false },
+            title = { Text("Przestrzeń robocza") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Projekty", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(projectTitle, { projectTitle = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Nazwa nowego projektu") }, singleLine = true)
+                    OutlinedTextField(projectDescription, { projectDescription = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Opis (opcjonalnie)") }, minLines = 2)
+                    Button(
+                        enabled = projectTitle.isNotBlank(),
+                        onClick = {
+                            scope.launch(Dispatchers.IO) {
+                                repo.workspace.createProject(projectTitle, projectDescription)
+                                val p = repo.workspace.projects()
+                                withContext(Dispatchers.Main) { projects = p; projectTitle = ""; projectDescription = "" }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Utwórz projekt") }
+                    if (projects.isEmpty()) Text("Nie ma jeszcze projektów.", style = MaterialTheme.typography.bodySmall)
+                    projects.forEach { project ->
+                        Card {
+                            Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                                Text(project.title, fontWeight = FontWeight.SemiBold)
+                                Text(project.description, style = MaterialTheme.typography.bodySmall)
+                                Text("Status: " + project.status + " · ID: " + project.id, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                    Divider()
+                    Text("Zadania", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(taskTitle, { taskTitle = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Nowe zadanie") }, singleLine = true)
+                    Button(
+                        enabled = taskTitle.isNotBlank(),
+                        onClick = {
+                            scope.launch(Dispatchers.IO) {
+                                repo.workspace.createTask(taskTitle)
+                                val t = repo.workspace.tasks()
+                                withContext(Dispatchers.Main) { tasks = t; taskTitle = "" }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Dodaj zadanie") }
+                    if (tasks.isEmpty()) Text("Brak otwartych zadań.", style = MaterialTheme.typography.bodySmall)
+                    tasks.forEach { task ->
+                        Card {
+                            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(task.title, fontWeight = FontWeight.SemiBold)
+                                    Text("Priorytet: " + task.priority + " · ID: " + task.id, style = MaterialTheme.typography.labelSmall)
+                                }
+                                TextButton(onClick = {
+                                    scope.launch(Dispatchers.IO) {
+                                        repo.workspace.completeTask(task.id)
+                                        val t = repo.workspace.tasks()
+                                        withContext(Dispatchers.Main) { tasks = t }
+                                    }
+                                }) { Text("Gotowe") }
+                            }
+                        }
+                    }
+                    Divider()
+                    Text("Dokumenty", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("Importuj PDF, DOCX, TXT, MD, CSV, JSON, XML lub HTML. ASCEND będzie mógł wyszukiwać i analizować ich treść.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = {
+                        documentLauncher.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/*", "application/json", "application/xml"))
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.AttachFile, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Importuj dokument")
+                    }
+                    repo.workspace.documents().forEach { document ->
+                        Text("• " + document.name + " (ID " + document.id + ")", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { workspaceOpen = false }) { Text("Zamknij") } }
+        )
+    }
+
     if (profileOpen) {
         AlertDialog(
             onDismissRequest = { profileOpen = false },
@@ -474,6 +600,25 @@ private fun AscendChatApp() {
                         maxLines = 6,
                         placeholder = { Text("Np. tłumacz prosto, zadawaj pytania i pomagaj mi myśleć samodzielnie.") }
                     )
+                    Divider()
+                    Text("Uprawnienia narzędzi", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("Wyłączaj możliwości, z których ASCEND nie ma korzystać. Zmiany zapisują się od razu.", style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = allowWebSearch, onCheckedChange = { allowWebSearch = it; repo.permissions.setEnabled("web_search", it) })
+                        Text("Wyszukiwanie w internecie")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = allowFileAccess, onCheckedChange = { allowFileAccess = it; repo.permissions.setEnabled("file_access", it) })
+                        Text("Dostęp do zaimportowanych plików")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = allowMemoryWrite, onCheckedChange = { allowMemoryWrite = it; repo.permissions.setEnabled("memory_write", it) })
+                        Text("Zapisywanie informacji w pamięci")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = allowPlannerWrite, onCheckedChange = { allowPlannerWrite = it; repo.permissions.setEnabled("planner_write", it) })
+                        Text("Tworzenie i aktualizacja projektów/zadań")
+                    }
                     Text(
                         "Klucz jest szyfrowany lokalnie. Nie wpisuj go do repozytorium ani do zwykłej rozmowy.",
                         style = MaterialTheme.typography.bodySmall,
