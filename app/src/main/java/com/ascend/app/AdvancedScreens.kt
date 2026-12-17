@@ -1,6 +1,7 @@
 package com.ascend.app
 
 import android.content.Intent
+import android.net.Uri
 import android.speech.tts.TextToSpeech
 import java.util.Locale
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,7 +52,17 @@ fun ResearchScreen(repo: AscendRepository) {
                     Text(item.title,style=MaterialTheme.typography.titleMedium)
                     Text(item.summary)
                     Text(item.url,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+                    TextButton(onClick={context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(item.url)))}){Text("Otwórz źródło")}
                     TextButton(onClick={scope.launch(Dispatchers.IO){repo.db.addNote(item.title,item.summary,item.url)}}){Text("Zapisz w notatkach")}
+                } }
+            }
+            item { Text("Zapisane notatki",style=MaterialTheme.typography.titleMedium) }
+            items(repo.db.notes(),key={it.id}) { note ->
+                Card { Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text(note.title,style=MaterialTheme.typography.titleSmall)
+                    Text(note.body,maxLines=4)
+                    Text(note.url,style=MaterialTheme.typography.labelSmall)
+                    TextButton(onClick={scope.launch(Dispatchers.IO){repo.db.deleteNote(note.id)}}){Text("Usuń notatkę")}
                 } }
             }
         }
