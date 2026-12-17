@@ -1,6 +1,8 @@
 package com.ascend.app
 
-import android.content.Intent\nimport android.speech.tts.TextToSpeech\nimport java.util.Locale
+import android.content.Intent
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -132,8 +134,8 @@ fun BackupScreen(repo: AscendRepository) {
     Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text("Kopie zapasowe",style=MaterialTheme.typography.headlineMedium)
         Text("Eksport obejmuje zadania, projekty, etapy, notatki i fiszki. Historia czatu i klucz API nie są eksportowane.")
-        Button(onClick={create.launch("ASCEND-backup.json")},Modifier.fillMaxWidth()){Text("Eksportuj kopię JSON")}
-        OutlinedButton(onClick={open.launch(arrayOf("application/json","text/json"))},Modifier.fillMaxWidth()){Text("Importuj kopię JSON")}
+        Button(onClick={create.launch("ASCEND-backup.json")},modifier=Modifier.fillMaxWidth()){Text("Eksportuj kopię JSON")}
+        OutlinedButton(onClick={open.launch(arrayOf("application/json","text/json"))},modifier=Modifier.fillMaxWidth()){Text("Importuj kopię JSON")}
         status?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
         Text("Przechowuj kopię w bezpiecznym miejscu. Nie udostępniaj jej publicznie, jeśli zawiera prywatne informacje.")
     }
