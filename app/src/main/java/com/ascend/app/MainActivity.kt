@@ -26,6 +26,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.ascend.app.core.MemoryEntry
 import com.ascend.app.data.AscendPreferences
@@ -66,6 +69,7 @@ private fun AscendChatApp() {
     var memoryOpen by remember { mutableStateOf(false) }
     var clearConfirm by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var lastFailedPrompt by remember { mutableStateOf<String?>(null) }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
 
     fun refreshChat() {
@@ -96,7 +100,45 @@ private fun AscendChatApp() {
             withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer) }
             refreshChat()
         } catch (e: Exception) {
+            lastFailedPrompt = prompt
             status = e.message ?: "Nie udało się uzyskać odpowiedzi AI."
+        } finally {
+            busy = false
+        }
+    }
+
+    suspend fun retryLastPrompt() {
+        val prompt = lastFailedPrompt ?: return
+        if (busy) return
+        busy = true
+        status = null
+        try {
+            val answer = repo.ask(prompt, model, instructions)
+            withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer) }
+            lastFailedPrompt = null
+            refreshChat()
+        } catch (e: Exception) {
+            status = e.message ?: "Ponowienie odpowiedzi nie powiodło się."
+        } finally {
+            busy = false
+        }
+    }
+
+    suspend fun regenerateLastAnswer() {
+        if (busy) return
+        val lastUser = withContext(Dispatchers.IO) { repo.db.chat().lastOrNull { it.role == "user" } } ?: return
+        busy = true
+        status = null
+        try {
+            withContext(Dispatchers.IO) { repo.db.deleteLastAssistantMessage() }
+            refreshChat()
+            val answer = repo.ask(lastUser.message, model, instructions)
+            withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer) }
+            lastFailedPrompt = null
+            refreshChat()
+        } catch (e: Exception) {
+            lastFailedPrompt = lastUser.message
+            status = e.message ?: "Nie udało się wygenerować nowej odpowiedzi."
         } finally {
             busy = false
         }
@@ -105,9 +147,11 @@ private fun AscendChatApp() {
     LaunchedEffect(Unit) {
         refreshChat()
         refreshMemories()
-        tts = TextToSpeech(context) { result ->
-            if (result == TextToSpeech.SUCCESS) tts?.language = Locale("pl", "PL")
+        lateinit var engine: TextToSpeech
+        engine = TextToSpeech(context) { result ->
+            if (result == TextToSpeech.SUCCESS) engine.language = Locale("pl", "PL")
         }
+        tts = engine
     }
     DisposableEffect(Unit) { onDispose { tts?.shutdown() } }
     LaunchedEffect(chat.size, busy) {
@@ -159,7 +203,12 @@ private fun AscendChatApp() {
                                 modifier = Modifier.weight(1f),
                                 placeholder = { Text("Napisz do swojego AI…") },
                                 maxLines = 5,
-                                enabled = !busy
+                                enabled = !busy,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                keyboardActions = KeyboardActions(onSend = {
+                                    val message = input
+                                    scope.launch { sendMessage(message) }
+                                })
                             )
                             IconButton(
                                 enabled = !busy,
@@ -188,8 +237,22 @@ private fun AscendChatApp() {
             }
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                status?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                status?.let { message ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        if (lastFailedPrompt != null) {
+                            TextButton(onClick = { scope.launch { retryLastPrompt() } }, enabled = !busy) {
+                                Text("Ponów")
+                            }
+                        }
+                        IconButton(onClick = { status = null }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Zamknij komunikat")
+                        }
+                    }
                 }
                 if (chat.isEmpty()) {
                     Column(
@@ -231,7 +294,9 @@ private fun AscendChatApp() {
                             ChatMessageCard(
                                 item = message,
                                 onCopy = { clipboard.setText(AnnotatedString(message.message)); status = "Skopiowano wiadomość." },
-                                onSpeak = { tts?.speak(message.message, TextToSpeech.QUEUE_FLUSH, null, "ascend_reply") }
+                                onSpeak = { tts?.speak(message.message, TextToSpeech.QUEUE_FLUSH, null, "ascend_reply") },
+                                onRegenerate = { scope.launch { regenerateLastAnswer() } },
+                                showRegenerate = message.role == "assistant" && chat.lastOrNull()?.id == message.id
                             )
                         }
                         if (busy) {
@@ -386,7 +451,13 @@ private fun AscendChatApp() {
 }
 
 @Composable
-private fun ChatMessageCard(item: ChatItem, onCopy: () -> Unit, onSpeak: () -> Unit) {
+private fun ChatMessageCard(
+    item: ChatItem,
+    onCopy: () -> Unit,
+    onSpeak: () -> Unit,
+    onRegenerate: () -> Unit,
+    showRegenerate: Boolean
+) {
     val isUser = item.role == "user"
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -404,6 +475,11 @@ private fun ChatMessageCard(item: ChatItem, onCopy: () -> Unit, onSpeak: () -> U
                 if (!isUser) {
                     IconButton(onClick = onSpeak, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Default.VolumeUp, contentDescription = "Odczytaj", modifier = Modifier.size(18.dp))
+                    }
+                    if (showRegenerate) {
+                        IconButton(onClick = onRegenerate, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Wygeneruj ponownie", modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
