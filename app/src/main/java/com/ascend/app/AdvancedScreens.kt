@@ -7,6 +7,8 @@ import java.util.Locale
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -150,6 +152,8 @@ fun ReviewScreen(repo: AscendRepository) {
     var answer by remember { mutableStateOf("") }
     var showAnswer by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var allCards by remember { mutableStateOf(emptyList<ReviewCard>()) }
+    var showAllCards by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text("Powtórki",style=MaterialTheme.typography.headlineMedium)
         Text("Fiszki wracają w odpowiednim odstępie czasu. Oceń, jak łatwo przypomniałeś sobie odpowiedź.")
@@ -158,6 +162,7 @@ fun ReviewScreen(repo: AscendRepository) {
         Button(enabled=prompt.isNotBlank()&&answer.isNotBlank(),onClick={repo.db.addReviewCard(prompt,answer);prompt="";answer="";cards=repo.db.dueReviewCards();status="Fiszka dodana."},modifier=Modifier.fillMaxWidth()){Text("Dodaj fiszkę")}
         status?.let{Text(it,color=MaterialTheme.colorScheme.primary)}
         Text("Do powtórki: ${cards.size}")
+        TextButton(onClick={scope.launch(Dispatchers.IO){val loaded=repo.db.allReviewCards();withContext(Dispatchers.Main){allCards=loaded;showAllCards=true}}}){Text("Zarządzaj wszystkimi fiszkami")}
         val card=cards.firstOrNull()
         if(card!=null){
             Card { Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -169,14 +174,15 @@ fun ReviewScreen(repo: AscendRepository) {
                     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                         (0..5).forEach{quality->TextButton(onClick={
                             val next=SpacedRepetition.review(ReviewState(card.intervalDays,card.ease,card.repetitions,card.dueAt),quality)
-                            repo.db.updateReviewCard(card.copy(intervalDays=next.intervalDays,ease=next.ease,repetitions=next.repetitions,dueAt=next.dueAt))
-                            cards=repo.db.dueReviewCards();showAnswer=false
+                            scope.launch(Dispatchers.IO){repo.db.updateReviewCard(card.copy(intervalDays=next.intervalDays,ease=next.ease,repetitions=next.repetitions,dueAt=next.dueAt));val refreshed=repo.db.dueReviewCards();withContext(Dispatchers.Main){cards=refreshed;showAnswer=false}}
                         }){Text(quality.toString())}}
                     }
+                    TextButton(onClick={scope.launch(Dispatchers.IO){repo.db.deleteReviewCard(card.id);val refreshed=repo.db.dueReviewCards();withContext(Dispatchers.Main){cards=refreshed;showAnswer=false;status="Usunięto fiszkę."}}}){Icon(Icons.Default.Delete,null);Text("Usuń fiszkę")}
                 }
             } }
         } else Text("Na dziś nie ma zaległych fiszek. Możesz dodać nowe powyżej.")
     }
+    if(showAllCards) AlertDialog(onDismissRequest={showAllCards=false},title={Text("Wszystkie fiszki (${allCards.size})")},text={LazyColumn(verticalArrangement=Arrangement.spacedBy(6.dp)){items(allCards,key={it.id}){item->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Column(Modifier.weight(1f)){Text(item.prompt,style=MaterialTheme.typography.titleSmall);Text("Termin: ${java.text.DateFormat.getDateInstance().format(java.util.Date(item.dueAt))}",style=MaterialTheme.typography.labelSmall)};IconButton(onClick={scope.launch(Dispatchers.IO){repo.db.deleteReviewCard(item.id);val refreshed=repo.db.allReviewCards();val due=repo.db.dueReviewCards();withContext(Dispatchers.Main){allCards=refreshed;cards=due}}}){Icon(Icons.Default.Delete,"Usuń fiszkę")}}}}},confirmButton={TextButton(onClick={showAllCards=false}){Text("Zamknij")}})
 }
 
 @Composable
