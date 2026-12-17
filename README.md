@@ -1,4 +1,4 @@
-# ASCEND Android
+# ASCEND Android 3.0.0
 
 ASCEND is a Kotlin + Jetpack Compose personal assistant for Android. It is designed as a small set of connected tools rather than a crowded dashboard.
 
