@@ -35,7 +35,7 @@ class AscendDatabase(context: Context) : SQLiteOpenHelper(context, "ascend.db", 
     }
     fun addProject(title: String, detail: String) { writableDatabase.insertOrThrow("projects", null, ContentValues().apply { put("title",title); put("detail",detail); put("progress",0) }) }
     fun setProjectProgress(id: Long, progress: Int) { writableDatabase.update("projects", ContentValues().apply { put("progress",progress.coerceIn(0,100)) }, "id=?", arrayOf(id.toString())) }
-    fun deleteProject(id: Long) { writableDatabase.delete("projects", "id=?", arrayOf(id.toString())) }
+    fun deleteProject(id: Long) { writableDatabase.delete("milestones", "project_id=?", arrayOf(id.toString())); writableDatabase.delete("projects", "id=?", arrayOf(id.toString())) }
 
     fun milestones(projectId: Long): List<ProjectMilestone> = readableDatabase.rawQuery("SELECT id,project_id,title,detail,due,done,depends_on FROM milestones WHERE project_id=? ORDER BY id", arrayOf(projectId.toString())).use { c ->
         buildList { while(c.moveToNext()) add(ProjectMilestone(c.getLong(0),c.getLong(1),c.getString(2),c.getString(3),c.getString(4),c.getInt(5)==1,if(c.isNull(6)) null else c.getLong(6))) }
