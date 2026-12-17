@@ -174,7 +174,7 @@ fun BackupScreen(repo: AscendRepository) {
         if(uri!=null) runCatching{context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use{it.write(BackupManager.export(repo.db,repo.memory))};status="Kopia zapasowa została wyeksportowana."}.onFailure{status="Nie udało się zapisać kopii: ${it.message}"}
     }
     val open= rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-        if(uri!=null) runCatching{val json=context.contentResolver.openInputStream(uri)!!.bufferedReader().use{it.readText()};val count=BackupManager.import(repo.db,repo.memory,json);status="Zaimportowano $count elementów. Import dodaje dane, nie usuwa obecnych."}.onFailure{status="Import nie powiódł się: ${it.message}"}
+        if(uri!=null) runCatching{val json=context.contentResolver.openInputStream(uri)!!.bufferedReader().use{it.readText()};val count=BackupManager.restore(repo.db,repo.memory,json);status="Zaimportowano $count elementów. Import dodaje dane, nie usuwa obecnych."}.onFailure{status="Import nie powiódł się: ${it.message}"}
     }
     Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text("Kopie zapasowe",style=MaterialTheme.typography.headlineMedium)
