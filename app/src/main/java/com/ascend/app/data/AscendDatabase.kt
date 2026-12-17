@@ -47,13 +47,18 @@ class AscendDatabase(context: Context) : SQLiteOpenHelper(context, "ascend.db", 
     fun toggleMilestone(id: Long, done: Boolean): Boolean {
         val db=writableDatabase
         if(done) {
-            val blocked=db.rawQuery("SELECT depends_on FROM milestones WHERE id=?",arrayOf(id.toString())).use { c -> c.moveToFirst() && !c.isNull(0) && db.rawQuery("SELECT done FROM milestones WHERE id=?",arrayOf(c.getLong(0).toString())).use { dep -> !dep.moveToFirst() || dep.getInt(0)!=1 } }
+            val blocked=db.rawQuery("SELECT depends_on FROM milestones WHERE id=?",arrayOf(id.toString())).use { c ->
+                c.moveToFirst() && !c.isNull(0) && db.rawQuery("SELECT done FROM milestones WHERE id=?",arrayOf(c.getLong(0).toString())).use { dep -> !dep.moveToFirst() || dep.getInt(0)!=1 }
+            }
             if(blocked) return false
+        } else {
+            val hasCompletedDependent=db.rawQuery("SELECT id FROM milestones WHERE depends_on=? AND done=1 LIMIT 1",arrayOf(id.toString())).use { it.moveToFirst() }
+            if(hasCompletedDependent) return false
         }
         db.update("milestones",ContentValues().apply{put("done",if(done)1 else 0)},"id=?",arrayOf(id.toString()))
         return true
     }
-    fun deleteMilestone(id: Long) { writableDatabase.delete("milestones","id=?",arrayOf(id.toString())) }
+    fun deleteMilestone(id: Long) { writableDatabase.update("milestones",ContentValues().apply{putNull("depends_on")},"depends_on=?",arrayOf(id.toString())); writableDatabase.delete("milestones","id=?",arrayOf(id.toString())) }
 
     fun notes(): List<NoteItem> = readableDatabase.rawQuery("SELECT id,title,body,url,created FROM notes ORDER BY id DESC", null).use { c ->
         buildList { while (c.moveToNext()) add(NoteItem(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getLong(4))) }
