@@ -26,8 +26,18 @@ class OpenRouterClient {
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val response = stream.bufferedReader().use { it.readText() }
             if (code !in 200..299) {
-                val message = runCatching { JSONObject(response).getJSONObject("error").optString("message") }.getOrDefault("HTTP $code")
-                throw IllegalStateException("OpenRouter: $message")
+                val providerMessage = runCatching { JSONObject(response).getJSONObject("error").optString("message") }.getOrDefault("")
+                val friendly = when(code) {
+                    400 -> "Nieprawidłowe żądanie lub identyfikator modelu. Sprawdź nazwę modelu."
+                    401 -> "Klucz OpenRouter jest nieprawidłowy. Zapisz poprawny klucz w Ustawieniach."
+                    402 -> "Konto OpenRouter nie ma wystarczającego limitu lub środków dla tego modelu."
+                    403 -> "Dostęp do wybranego modelu został odrzucony przez dostawcę."
+                    404 -> "Nie znaleziono modelu. Sprawdź identyfikator modelu w Ustawieniach."
+                    429 -> "Przekroczono limit zapytań lub limit darmowego modelu. Odczekaj chwilę albo wybierz inny model."
+                    in 500..599 -> "Usługa AI ma chwilowy problem. Spróbuj ponownie później."
+                    else -> "Żądanie AI nie powiodło się (HTTP $code)."
+                }
+                throw IllegalStateException(if(providerMessage.isBlank()) friendly else "$friendly Szczegóły: $providerMessage")
             }
             return JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content").ifBlank { "Model zwrócił pustą odpowiedź." }
         } finally { connection.disconnect() }
