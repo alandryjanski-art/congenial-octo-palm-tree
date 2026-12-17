@@ -15,14 +15,32 @@ class AscendRepository(context: Context) {
     private val ai = OpenRouterClient()
     private val orchestrator = CoreOrchestrator(memory)
 
-    suspend fun ask(message: String, model: String, userInstructions: String = ""): String = withContext(Dispatchers.IO) {
+    suspend fun ask(
+        message: String,
+        model: String,
+        userInstructions: String = "",
+        onDelta: (String) -> Unit = {}
+    ): String {
         val key = secrets.apiKey() ?: throw IllegalStateException("Dodaj klucz OpenRouter w Ustawieniach.")
-        val (_, basePrompt) = orchestrator.buildContext(message)
+        val (_, basePrompt) = withContext(Dispatchers.IO) { orchestrator.buildContext(message) }
         val customPrompt = userInstructions.trim().take(2_000).let { custom ->
             if (custom.isBlank()) basePrompt else "$basePrompt\n\nDodatkowe preferencje użytkownika (uwzględniaj, jeśli są bezpieczne i pasują do prośby):\n$custom"
         }
-        val history = db.chat().takeLast(16).map { it.role to it.message }
-        ai.complete(key, model, listOf("system" to customPrompt) + history)
+        val history = withContext(Dispatchers.IO) {
+            val selected = mutableListOf<Pair<String, String>>()
+            var budget = 48_000
+            db.chat().asReversed().take(24).forEach { item ->
+                if (budget > 0) {
+                    val content = item.message.take(budget)
+                    if (content.isNotBlank()) {
+                        selected.add(item.role to content)
+                        budget -= content.length
+                    }
+                }
+            }
+            selected.asReversed()
+        }
+        return ai.stream(key, model, listOf("system" to customPrompt.take(12_000)) + history, onDelta)
     }
 
     suspend fun askStandalone(message: String, model: String): String = withContext(Dispatchers.IO) {

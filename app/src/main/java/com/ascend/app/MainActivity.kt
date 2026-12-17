@@ -92,15 +92,18 @@ private fun AscendChatApp() {
         busy = true
         status = null
         lastFailedPrompt = null
+        streamingText = ""
         input = ""
         try {
             withContext(Dispatchers.IO) { repo.db.addChat("user", prompt) }
             refreshChat()
-            val answer = repo.ask(prompt, model, instructions) { delta -> streamingText += delta }
+            val answer = repo.ask(prompt, model, instructions) { delta -> streamingText += delta } { delta -> streamingText += delta }
             withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer) }
+            streamingText = ""
             refreshChat()
         } catch (e: Exception) {
             lastFailedPrompt = prompt
+            streamingText = ""
             status = e.message ?: "Nie udało się uzyskać odpowiedzi AI."
         } finally {
             busy = false
@@ -116,8 +119,10 @@ private fun AscendChatApp() {
             val answer = repo.ask(prompt, model, instructions)
             withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer) }
             lastFailedPrompt = null
+            streamingText = ""
             refreshChat()
         } catch (e: Exception) {
+            streamingText = ""
             status = e.message ?: "Ponowienie odpowiedzi nie powiodło się."
         } finally {
             busy = false
@@ -129,14 +134,17 @@ private fun AscendChatApp() {
         val lastUser = withContext(Dispatchers.IO) { repo.db.chat().lastOrNull { it.role == "user" } } ?: return
         busy = true
         status = null
+        streamingText = ""
         try {
             withContext(Dispatchers.IO) { repo.db.deleteLastAssistantMessage() }
             refreshChat()
             val answer = repo.ask(lastUser.message, model, instructions) { delta -> streamingText += delta }
             withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer) }
             lastFailedPrompt = null
+            streamingText = ""
             refreshChat()
         } catch (e: Exception) {
+            streamingText = ""
             lastFailedPrompt = lastUser.message
             status = e.message ?: "Nie udało się wygenerować nowej odpowiedzi."
         } finally {
@@ -186,6 +194,20 @@ private fun AscendChatApp() {
                         }
                         IconButton(onClick = { settingsOpen = true }) {
                             Icon(Icons.Default.Tune, contentDescription = "Ustawienia AI")
+                        }
+                        IconButton(onClick = {
+                            val transcript = chat.joinToString("\n\n") { item ->
+                                (if (item.role == "user") "TY" else "ASCEND AI") + ":\n" + item.message
+                            }
+                            if (transcript.isNotBlank()) {
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, transcript)
+                                }
+                                context.startActivity(Intent.createChooser(share, "Udostępnij rozmowę"))
+                            } else status = "Nie ma jeszcze rozmowy do udostępnienia."
+                        }) {
+                            Icon(Icons.Default.Share, contentDescription = "Udostępnij rozmowę")
                         }
                         IconButton(onClick = { clearConfirm = true }) {
                             Icon(Icons.Default.AddComment, contentDescription = "Nowa rozmowa")
@@ -301,9 +323,16 @@ private fun AscendChatApp() {
                         }
                         if (busy) {
                             item {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    Text("ASCEND myśli…", style = MaterialTheme.typography.bodyMedium)
+                                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                            Text("ASCEND odpowiada na żywo", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                        }
+                                        if (streamingText.isNotBlank()) SelectionContainer {
+                                            Text(markdownMessage(streamingText), style = MaterialTheme.typography.bodyLarge)
+                                        }
+                                    }
                                 }
                             }
                         }
