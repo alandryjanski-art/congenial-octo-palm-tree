@@ -15,6 +15,12 @@ class CoreLogicTest {
     @Test fun planningPromptRoutesToPlanningAgent() {
         assertEquals(AgentKind.PLANNING, AgentRouter.route("Zaplanuj mój dzień").agent)
     }
+    @Test fun researchPromptRoutesToResearchAgent() {
+        assertEquals(AgentKind.RESEARCH, AgentRouter.route("Wyszukaj źródła o astronomii").agent)
+    }
+    @Test fun projectPromptRoutesToProjectAgent() {
+        assertEquals(AgentKind.PROJECTS, AgentRouter.route("Pokaż postęp projektu").agent)
+    }
     @Test fun unknownPromptUsesGeneralAgent() {
         assertEquals(AgentKind.GENERAL, AgentRouter.route("Opowiedz ciekawostkę").agent)
     }
@@ -23,10 +29,21 @@ class CoreLogicTest {
         val result = SpacedRepetition.review(ReviewState(), 1, now)
         assertEquals(1, result.intervalDays)
         assertEquals(now + 86_400_000L, result.dueAt)
+        assertEquals(0, result.repetitions)
     }
     @Test fun successfulRecallIncreasesRepetitionCount() {
         val result = SpacedRepetition.review(ReviewState(), 4, 1000L)
         assertEquals(1, result.repetitions)
         assertTrue(result.dueAt > 1000L)
+    }
+    @Test fun repeatedSuccessfulRecallUsesLongerInterval() {
+        val first = SpacedRepetition.review(ReviewState(), 5, 1000L)
+        val second = SpacedRepetition.review(first, 5, first.dueAt)
+        assertTrue(second.intervalDays > first.intervalDays)
+        assertEquals(2, second.repetitions)
+    }
+    @Test(expected = IllegalArgumentException::class)
+    fun invalidRecallQualityIsRejected() {
+        SpacedRepetition.review(ReviewState(), 6, 1000L)
     }
 }
