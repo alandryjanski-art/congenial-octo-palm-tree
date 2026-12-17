@@ -3,6 +3,7 @@ package com.ascend.app
 import com.ascend.app.core.AgentKind
 import com.ascend.app.core.AgentRouter
 import com.ascend.app.core.UserProfileStore
+import com.ascend.app.core.ExpressionCalculator
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -26,6 +27,12 @@ class CoreLogicTest {
     fun ordinaryConversationUsesGeneralAssistant() {
         assertEquals(AgentKind.GENERAL, AgentRouter.route("Opowiedz ciekawostkę").agent)
     }
+
+    @Test
+    fun calculatorRespectsOperatorPrecedence() { assertEquals("14", ExpressionCalculator.evaluate("2+3*4")) }
+
+    @Test
+    fun calculatorSupportsParentheses() { assertEquals("10", ExpressionCalculator.evaluate("(20+10)/3")) }
 
     @Test
     fun profileHasABoundedMaximumLength() {

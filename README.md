@@ -1,41 +1,27 @@
-# ASCEND AI 15.0
+# ASCEND AI 20.0
 
-ASCEND AI is an Android personal AI workspace built around one continuous main chat. It connects to OpenRouter and keeps chat history, user-controlled memory, the editable personal profile and settings in the app's private local storage.
+Android personal AI workspace built around one main chat, local profile and memory, OpenRouter function calling, project/task management, web research and imported-document intelligence.
 
-## One main chat
+## Capabilities
+- One persistent main chat; previous conversations are consolidated without deleting messages.
+- OpenRouter-compatible streaming tool calls, with a bounded four-round execution loop.
+- Specialist routing for learning, planning, research, projects, files, analysis and general chat.
+- Calculator, local date/time, public web search, local memory search/save, project and task management, document search/read.
+- Local project/task database with statuses, priorities, optional due dates and project associations.
+- Import and text extraction for PDF, DOCX, TXT, Markdown, CSV, JSON, XML and HTML.
+- Editable personal profile and user-managed memory.
+- Tool permissions can be changed in app settings.
+- Retry/regenerate, message editing, Polish speech input/output, share and copy.
 
-- One persistent main conversation instead of separate chat threads.
-- Existing conversation messages are consolidated into the main chat during upgrade. Message records are preserved and displayed in their original database insertion order.
-- Live streaming responses with incremental rendering.
-- Edit an earlier user message and regenerate the conversation from that point.
-- Retry failed responses and regenerate the latest assistant answer.
-- Copy messages, share the main chat and read assistant responses aloud.
-- Markdown-style formatting for headings, lists, bold text, inline code and fenced code blocks.
-- Polish speech input and keyboard send action.
+## Privacy and permissions
+Profile, chat, memory, projects, tasks and imported documents stay in app-private storage. Chat context and any tool results used to answer are sent to the configured OpenRouter model. Web search sends the search query to DuckDuckGo. Imported document content is sent to OpenRouter only when the model uses document tools.
 
-## Personal context
+Local planner and memory tools can create/update records when requested. No model tool for deleting projects, tasks, documents or memories is exposed. Publishing, purchases and irreversible external actions are not available. Web search, file access, memory writes and planner writes can be disabled in settings.
 
-- Editable personal profile, stored locally on the device.
-- The profile is added to the AI request context so the model can account for the user's goals, interests and preferred working style.
-- The profile can be changed or deleted from the profile screen.
-- User-managed memory with add, review and delete controls.
-- Lightweight request routing for learning, planning, research and project-oriented guidance.
-- Bounded recent chat context to avoid sending unbounded history.
+Never store passwords, API keys, home address or secrets in profile or imported documents. API key remains encrypted locally with Android Keystore and is never committed to source control.
 
-The repository does not contain a prefilled personal profile. This is intentional: the repository is public, so personal information must be entered and stored on the device rather than committed to source control.
+## Build
+JDK 17, Android SDK 35, Kotlin, Jetpack Compose and Gradle 8.9. GitHub Actions runs debug compilation, unit tests and Android lint. CI is not a substitute for testing on a physical Android device.
 
-## Privacy and data
-
-Chat history, the personal profile, memories and preferences are stored in the app's private local storage. A chat request to OpenRouter includes the current request, recent main-chat messages, relevant saved memories, the personal profile and personal instructions. The configured model provider receives this content to generate a response.
-
-The profile is user-controlled. Avoid storing passwords, API keys, home address, or other information that should not be sent to a model provider. The API key is encrypted locally with Android Keystore and must never be committed to the repository.
-
-Existing installations are upgraded without deleting chat messages. The former conversation threads are merged into one main chat. New installations create a single main chat.
-
-## Build and verification
-
-The project uses JDK 17, Android SDK 35, Kotlin and Jetpack Compose. GitHub Actions runs `:app:assembleDebug`, `:app:testDebugUnitTest` and `:app:lintDebug`. CI success verifies compilation, unit tests and lint; it does not replace testing on a physical Android device.
-
-## OpenRouter setup
-
-Open AI settings from the chat screen, enter an OpenRouter API key and a model identifier, then save. The key is encrypted locally with Android Keystore.
+## OpenRouter
+Enter an OpenRouter API key and a model that supports OpenAI-compatible function/tool calling. Tool support depends on the selected model/provider.

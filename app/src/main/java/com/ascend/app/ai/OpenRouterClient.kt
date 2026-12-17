@@ -63,6 +63,94 @@ class OpenRouterClient {
         }
     }
 
+    /**
+     * Executes OpenAI-compatible function calls returned as streamed SSE deltas.
+     * Tool arguments are accumulated by index, validated as JSON, and bounded to four rounds.
+     */
+    suspend fun streamWithTools(
+        apiKey: String,
+        model: String,
+        messages: List<Pair<String, String>>,
+        tools: JSONArray,
+        executeTool: suspend (String, JSONObject) -> String,
+        onDelta: suspend (String) -> Unit
+    ): String = withContext(Dispatchers.IO) {
+        val history = JSONArray().apply {
+            messages.forEach { (role, content) -> put(JSONObject().put("role", role).put("content", content)) }
+        }
+        repeat(4) { round ->
+            val body = JSONObject()
+                .put("model", model.trim())
+                .put("messages", history)
+                .put("tools", tools)
+                .put("tool_choice", "auto")
+                .put("temperature", 0.4)
+                .put("stream", true)
+            val connection = connection(apiKey, body)
+            val answer = StringBuilder()
+            val calls = sortedMapOf<Int, JSONObject>()
+            try {
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    val response = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    throw providerError(code, response)
+                }
+                connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (!line.startsWith("data:")) continue
+                        val payload = line.removePrefix("data:").trim()
+                        if (payload.isBlank() || payload == "[DONE]") continue
+                        val json = runCatching { JSONObject(payload) }.getOrNull() ?: continue
+                        json.optJSONObject("error")?.let { error ->
+                            throw IllegalStateException(error.optString("message").ifBlank { "Dostawca AI przerwał generowanie." })
+                        }
+                        val delta = json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta") ?: continue
+                        delta.optString("content").takeIf { it.isNotEmpty() }?.let(answer::append)
+                        val partialCalls = delta.optJSONArray("tool_calls") ?: continue
+                        for (i in 0 until partialCalls.length()) {
+                            val part = partialCalls.optJSONObject(i) ?: continue
+                            val index = part.optInt("index", i)
+                            val target = calls.getOrPut(index) {
+                                JSONObject().put("id", "").put("type", "function")
+                                    .put("function", JSONObject().put("name", "").put("arguments", ""))
+                            }
+                            if (part.has("id")) target.put("id", target.optString("id") + part.optString("id"))
+                            part.optJSONObject("function")?.let { source ->
+                                val targetFunction = target.getJSONObject("function")
+                                if (source.has("name")) targetFunction.put("name", targetFunction.optString("name") + source.optString("name"))
+                                if (source.has("arguments")) targetFunction.put("arguments", targetFunction.optString("arguments") + source.optString("arguments"))
+                            }
+                        }
+                    }
+                }
+            } finally {
+                connection.disconnect()
+            }
+            if (calls.isEmpty()) {
+                val result = answer.toString().ifBlank { "Model zwrócił pustą odpowiedź." }
+                onDelta(result)
+                return@withContext result
+            }
+            if (round == 3) throw IllegalStateException("AI osiągnęło limit czterech rund narzędzi. Podziel zadanie na mniejsze kroki.")
+            val toolCalls = JSONArray()
+            calls.values.forEach(toolCalls::put)
+            history.put(JSONObject().put("role", "assistant")
+                .put("content", if (answer.isEmpty()) JSONObject.NULL else answer.toString())
+                .put("tool_calls", toolCalls))
+            for (call in calls.values) {
+                val id = call.optString("id")
+                val function = call.optJSONObject("function") ?: JSONObject()
+                val name = function.optString("name")
+                val args = runCatching { JSONObject(function.optString("arguments", "{}")) }.getOrElse { JSONObject() }
+                val result = runCatching { executeTool(name, args) }
+                    .getOrElse { "Narzędzie nie wykonało zadania: " + (it.message ?: "nieznany błąd") }
+                history.put(JSONObject().put("role", "tool").put("tool_call_id", id).put("content", result.take(12_000)))
+            }
+        }
+        "Nie udało się zakończyć zadania."
+    }
+
     private fun requestBody(model: String, messages: List<Pair<String, String>>, stream: Boolean) =
         JSONObject().put("model", model.trim()).put("messages", JSONArray().apply {
             messages.forEach { (role, content) -> put(JSONObject().put("role", role).put("content", content)) }
