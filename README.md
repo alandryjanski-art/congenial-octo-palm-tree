@@ -1,36 +1,35 @@
 # ASCEND Android
 
-ASCEND is a Kotlin + Jetpack Compose personal assistant for Android. The project is being developed in small, testable modules.
+ASCEND is a Kotlin + Jetpack Compose personal assistant for Android. It is designed as a small set of connected tools rather than a crowded dashboard.
 
-## Current implementation
+## Implemented modules
 
-- Android app shell with CORE, Daily, Projects, Learning and More sections.
-- Local SQLite storage for tasks, projects, notes and chat history.
-- OpenRouter chat client with a locally encrypted API key store (Android Keystore).
-- Intent-based CORE agent routing for general help, planning, learning, research and projects.
-- Separate local memory database with explicit add, search and delete operations.
-- Research adapter for searching introductory Wikipedia extracts.
-- Spaced-repetition scheduling logic.
-- JSON export for tasks, projects and notes.
-- GitHub Actions workflow for Android compilation and unit tests.
+- **CORE**: OpenRouter chat, conversation context, intent-based routing for general help, planning, learning, research and projects.
+- **Memory**: user-managed local memories with search relevance, listing, editing-by-replacement and deletion controls.
+- **Daily**: local tasks, due dates, completion and deletion.
+- **Projects**: project progress, milestones and dependency-aware completion.
+- **Learning**: starter lesson library for school subjects, AI feedback on written answers and adding topics to spaced repetition.
+- **Review**: local flashcards with interval scheduling.
+- **Research**: Wikipedia search results with summaries and source links, plus saved research notes.
+- **Historical Council**: eight historical perspectives, explicitly framed as modern analysis rather than fabricated historical quotations.
+- **Voice**: Android speech recognition intent and Polish text-to-speech playback.
+- **Backups**: JSON export/import for tasks, projects, milestones, notes, flashcards, CORE history and user memories. API keys are excluded.
 
-## Important status
+## Build and verification
 
-This is active development, not a production release. Some foundations are implemented but are not yet fully exposed in the app UI. In particular, memory management, research search results, spaced repetition, complete course content, milestones/dependencies, and backup import still need UI integration and end-to-end testing. A successful CI run and device testing are required before calling a build release-ready.
-
-## Build
-
-Open the project in Android Studio with JDK 17 and Android SDK 35, then run:
+The project uses JDK 17, Android SDK 35, Kotlin and Jetpack Compose. GitHub Actions runs:
 
 ```bash
 gradle :app:assembleDebug
 gradle :app:testDebugUnitTest
 ```
 
+This repository is under active development. Do not treat a feature as production-ready until the latest CI build and tests pass and the app has been exercised on a physical Android device. The starter lesson library is not a complete national curriculum. Research currently uses Wikipedia's public API and should be cross-checked against primary or specialist sources.
+
 ## OpenRouter setup
 
-Add your OpenRouter API key in the app's settings. The key must remain local and must never be committed to this repository or pasted into chat. You can change the model identifier in settings.
+Enter the OpenRouter API key in the app's Settings screen. It is encrypted locally with AES-GCM using a key held by Android Keystore. Never commit the key or paste it into chat. The model identifier is configurable.
 
-## Privacy
+## Privacy and data
 
-Tasks, projects, notes, chat history and memory are stored locally on the device. Chat prompts are sent to the configured OpenRouter model when AI is used. Review the provider's data policies before entering personal information.
+Tasks, projects, notes, chat history and memories are stored locally. When CORE or Learning uses AI, the relevant prompt and selected conversation context are sent to the configured OpenRouter model. Review the provider's data policies before entering sensitive information. The API key is not included in exported backups.
