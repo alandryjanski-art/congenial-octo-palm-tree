@@ -155,7 +155,12 @@ private fun AscendChatApp() {
     }
 
     LaunchedEffect(Unit) {
-        refreshChat()
+        withContext(Dispatchers.IO) {
+            var list = repo.db.conversations()
+            if (list.isEmpty()) { repo.db.createConversation(); list = repo.db.conversations() }
+            val selected = list.first()
+            withContext(Dispatchers.Main) { conversations = list; activeConversationId = selected.id; chat = repo.db.chat(selected.id) }
+        }
         refreshMemories()
         lateinit var engine: TextToSpeech
         engine = TextToSpeech(context) { result ->
@@ -211,7 +216,11 @@ private fun AscendChatApp() {
                         }) {
                             Icon(Icons.Default.Share, contentDescription = "Udostępnij rozmowę")
                         }
-                        IconButton(onClick = { clearConfirm = true }) {
+                        IconButton(onClick = { scope.launch(Dispatchers.IO) {
+                            val id = repo.db.createConversation()
+                            val list = repo.db.conversations()
+                            withContext(Dispatchers.Main) { conversations = list; activeConversationId = id; chat = emptyList(); editingMessageId = null; input = ""; status = null }
+                        } }) {
                             Icon(Icons.Default.AddComment, contentDescription = "Nowa rozmowa")
                         }
                     }
@@ -342,6 +351,51 @@ private fun AscendChatApp() {
                 }
             }
         }
+    }
+
+
+    if (historyOpen) {
+        AlertDialog(
+            onDismissRequest = { historyOpen = false },
+            title = { Text("Twoje rozmowy") },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Każdy temat ma własną historię. Możesz wracać do poprzednich rozmów bez mieszania ich kontekstu.", style = MaterialTheme.typography.bodySmall)
+                    conversations.forEach { conversation ->
+                        Card(onClick = {
+                            scope.launch(Dispatchers.IO) {
+                                val messages = repo.db.chat(conversation.id)
+                                withContext(Dispatchers.Main) {
+                                    activeConversationId = conversation.id
+                                    chat = messages
+                                    editingMessageId = null
+                                    input = ""
+                                    status = null
+                                    historyOpen = false
+                                }
+                            }
+                        }, colors = CardDefaults.cardColors(containerColor = if (conversation.id == activeConversationId) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
+                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(conversation.title, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                    Text("${conversation.messageCount} wiadomości", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = {
+                                    scope.launch(Dispatchers.IO) {
+                                        repo.db.deleteConversation(conversation.id)
+                                        val list = repo.db.conversations()
+                                        val selected = list.firstOrNull { it.id == activeConversationId } ?: list.first()
+                                        val messages = repo.db.chat(selected.id)
+                                        withContext(Dispatchers.Main) { conversations = list; activeConversationId = selected.id; chat = messages }
+                                    }
+                                }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Usuń rozmowę") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { historyOpen = false }) { Text("Zamknij") } }
+        )
     }
 
     if (settingsOpen) {
