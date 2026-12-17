@@ -150,7 +150,26 @@ private fun AscendApp() {
                                 Card { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                                     Text(project.title, style=MaterialTheme.typography.titleMedium)
                                     if(project.detail.isNotBlank()) Text(project.detail)
-                                    LinearProgressIndicator(progress={project.progress/100f}, modifier=Modifier.fillMaxWidth())
+                                    val milestones = repo.db.milestones(project.id)
+                                    Text("Etapy projektu",style=MaterialTheme.typography.labelLarge)
+                                    milestones.forEach { milestone ->
+                                        Row(verticalAlignment=Alignment.CenterVertically) {
+                                            Checkbox(checked=milestone.done,onCheckedChange={done ->
+                                                val changed=repo.db.toggleMilestone(milestone.id,done)
+                                                status=if(changed) null else "Najpierw ukończ etap, od którego zależy ten krok."
+                                                refresh()
+                                            })
+                                            Column(Modifier.weight(1f)) {
+                                                Text(milestone.title)
+                                                if(milestone.detail.isNotBlank()) Text(milestone.detail,style=MaterialTheme.typography.bodySmall)
+                                            }
+                                            IconButton(onClick={repo.db.deleteMilestone(milestone.id);refresh()}) { Icon(Icons.Default.Delete,"Usuń etap") }
+                                        }
+                                    }
+                                    TextButton(onClick={milestoneProjectId=project.id;showMilestoneAdd=true;milestoneDependency=milestones.lastOrNull()?.id}) {
+                                        Icon(Icons.Default.Add,null); Text("Dodaj etap")
+                                    }
+                                    LinearProgressIndicator(progress={if(milestones.isEmpty()) project.progress/100f else milestones.count{it.done}.toFloat()/milestones.size}, modifier=Modifier.fillMaxWidth())
                                     Row(verticalAlignment=Alignment.CenterVertically) {
                                         Text("${project.progress}%")
                                         Slider(project.progress.toFloat(),{v -> scope.launch(Dispatchers.IO){repo.db.setProjectProgress(project.id,v.toInt());refresh()}},Modifier.weight(1f))
@@ -250,6 +269,7 @@ private fun AscendApp() {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Text(if(item.role=="user") "TY" else "ASCEND",style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Bold)
             Text(item.message)
+            if(item.role=="assistant") TextButton(onClick={tts?.speak(item.message,TextToSpeech.QUEUE_FLUSH,null,"ascend_reply")}) { Text("Odczytaj odpowiedź") }
         }
     }
 }
