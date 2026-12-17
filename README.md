@@ -6,7 +6,7 @@ ASCEND is a Kotlin + Jetpack Compose personal assistant for Android. It is desig
 
 - **CORE**: OpenRouter chat, conversation context, intent-based routing for general help, planning, learning, research and projects.
 - **Memory**: user-managed local memories with search relevance, listing, editing-by-replacement and deletion controls.
-- **Daily**: local tasks, due dates, completion and deletion.
+- **Daily**: local tasks, due dates, completion and deletion, plus a WorkManager reminder that checks unfinished tasks due today and sends a daily notification (notification permission required).
 - **Projects**: project progress, milestones and dependency-aware completion.
 - **Learning**: starter lesson library for school subjects, AI feedback on written answers and adding topics to spaced repetition.
 - **Review**: local flashcards with interval scheduling.
