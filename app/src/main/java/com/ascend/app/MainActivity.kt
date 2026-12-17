@@ -97,7 +97,7 @@ private fun AscendChatApp() {
         try {
             withContext(Dispatchers.IO) { repo.db.addChat("user", prompt) }
             refreshChat()
-            val answer = repo.ask(prompt, model, instructions) { delta -> streamingText += delta } { delta -> streamingText += delta }
+            val answer = repo.ask(prompt, model, instructions) { delta -> streamingText += delta }
             withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer) }
             streamingText = ""
             refreshChat()
@@ -115,8 +115,9 @@ private fun AscendChatApp() {
         if (busy) return
         busy = true
         status = null
+        streamingText = ""
         try {
-            val answer = repo.ask(prompt, model, instructions)
+            val answer = repo.ask(prompt, model, instructions) { delta -> streamingText += delta }
             withContext(Dispatchers.IO) { repo.db.addChat("assistant", answer) }
             lastFailedPrompt = null
             streamingText = ""
