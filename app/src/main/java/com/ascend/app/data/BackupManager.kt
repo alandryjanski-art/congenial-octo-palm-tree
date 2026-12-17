@@ -9,7 +9,25 @@ object BackupManager {
     fun export(db: AscendDatabase, memory: CoreMemoryStore): String {
         val root=JSONObject().put("format","ASCEND_BACKUP").put("schemaVersion",3).put("exportedAt",System.currentTimeMillis())
         root.put("tasks",JSONArray().apply{db.tasks().forEach{put(JSONObject().put("title",it.title).put("detail",it.detail).put("due",it.due).put("done",it.done))}})
-        root.put("projects",JSONArray().apply{db.projects().forEach{p->put(JSONObject().put("title",p.title).put("detail",p.detail).put("progress",p.progress).put("milestones",JSONArray().apply{db.milestones(p.id).forEach{m->put(JSONObject().put("title",m.title).put("detail",m.detail).put("due",m.due).put("done",m.done).put("dependsOnIndex",MilestoneBackupLinks.dependencyIndex(db.milestones(p.id),m.dependsOn)))}}))}})
+        root.put("projects",JSONArray().apply {
+            db.projects().forEach { project ->
+                val milestones = db.milestones(project.id)
+                put(JSONObject()
+                    .put("title",project.title)
+                    .put("detail",project.detail)
+                    .put("progress",project.progress)
+                    .put("milestones",JSONArray().apply {
+                        milestones.forEach { milestone ->
+                            put(JSONObject()
+                                .put("title",milestone.title)
+                                .put("detail",milestone.detail)
+                                .put("due",milestone.due)
+                                .put("done",milestone.done)
+                                .put("dependsOnIndex",MilestoneBackupLinks.dependencyIndex(milestones,milestone.dependsOn)))
+                        }
+                    }))
+            }
+        })
         root.put("notes",JSONArray().apply{db.notes().forEach{put(JSONObject().put("title",it.title).put("body",it.body).put("url",it.url).put("created",it.created))}})
         root.put("reviewCards",JSONArray().apply{db.allReviewCards().forEach{put(JSONObject().put("prompt",it.prompt).put("answer",it.answer).put("intervalDays",it.intervalDays).put("ease",it.ease).put("repetitions",it.repetitions).put("dueAt",it.dueAt))}})
         root.put("chat",JSONArray().apply{db.chat().forEach{put(JSONObject().put("role",it.role).put("message",it.message).put("created",it.created))}})
