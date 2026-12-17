@@ -18,8 +18,13 @@ class AscendRepository(context: Context) {
     suspend fun ask(message: String, model: String): String = withContext(Dispatchers.IO) {
         val key = secrets.apiKey() ?: throw IllegalStateException("Dodaj klucz OpenRouter w Ustawieniach.")
         val (_, systemPrompt) = orchestrator.buildContext(message)
-        // The current user message has already been persisted by the UI. Do not send it twice.
-        val history = db.chat().dropLast(1).takeLast(16).map { it.role to it.message }
-        ai.complete(key, model, listOf("system" to systemPrompt) + history + ("user" to message))
+        val history = db.chat().takeLast(16).map { it.role to it.message }
+        ai.complete(key, model, listOf("system" to systemPrompt) + history)
+    }
+
+    suspend fun askStandalone(message: String, model: String): String = withContext(Dispatchers.IO) {
+        val key = secrets.apiKey() ?: throw IllegalStateException("Dodaj klucz OpenRouter w Ustawieniach.")
+        val (_, systemPrompt) = orchestrator.buildContext(message)
+        ai.complete(key, model, listOf("system" to systemPrompt, "user" to message))
     }
 }
