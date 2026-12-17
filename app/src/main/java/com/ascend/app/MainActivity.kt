@@ -48,6 +48,7 @@ private enum class Tab(val title: String) { CORE("CORE"), DAILY("Dzień"), PROJE
 private fun AscendApp() {
     val context = LocalContext.current
     val repo = remember { AscendRepository(context.applicationContext) }
+    val preferences = remember { AscendPreferences(context.applicationContext) }
     val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf(Tab.CORE) }
     var subpage by remember { mutableStateOf("Research") }
@@ -58,7 +59,8 @@ private fun AscendApp() {
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
-    var model by remember { mutableStateOf("openai/gpt-4o-mini") }
+    var model by remember { mutableStateOf(preferences.model()) }
+    var editingTaskId by remember { mutableStateOf<Long?>(null) }
     var showAdd by remember { mutableStateOf(false) }
     var showMilestoneAdd by remember { mutableStateOf(false) }
     var milestoneProjectId by remember { mutableStateOf(0L) }
@@ -143,12 +145,13 @@ private fun AscendApp() {
                     }
                     Tab.DAILY -> {
                         Header("Plan dnia", "Zadania zapisują się lokalnie na urządzeniu.")
-                        Button(onClick={showAdd=true; addTitle=""; addDetail=""; addDue=""}) { Icon(Icons.Default.Add,null); Spacer(Modifier.width(6.dp)); Text("Dodaj zadanie") }
+                        Button(onClick={editingTaskId=null;showAdd=true; addTitle=""; addDetail=""; addDue=""}) { Icon(Icons.Default.Add,null); Spacer(Modifier.width(6.dp)); Text("Dodaj zadanie") }
                         LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             items(tasks) { task ->
                                 Card { Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment=Alignment.CenterVertically) {
                                     Checkbox(task.done,{done -> scope.launch(Dispatchers.IO){repo.db.toggleTask(task.id,done); refresh()}})
                                     Column(Modifier.weight(1f)) { Text(task.title, fontWeight=FontWeight.SemiBold); if(task.detail.isNotBlank()) Text(task.detail, style=MaterialTheme.typography.bodySmall); if(task.due.isNotBlank()) Text("Termin: ${task.due}", style=MaterialTheme.typography.labelSmall) }
+                                    IconButton(onClick={editingTaskId=task.id;addTitle=task.title;addDetail=task.detail;addDue=task.due;showAdd=true}) { Icon(Icons.Default.Edit,"Edytuj zadanie") }
                                     IconButton(onClick={scope.launch(Dispatchers.IO){repo.db.deleteTask(task.id);refresh()}}) { Icon(Icons.Default.Delete,"Usuń") }
                                 } }
                             }
@@ -219,7 +222,7 @@ private fun AscendApp() {
                                         Header("Ustawienia", "Klucz API jest szyfrowany lokalnie przez Android Keystore.")
                                         OutlinedTextField(apiKeyInput,{apiKeyInput=it},Modifier.fillMaxWidth(),label={Text("Klucz OpenRouter")},singleLine=true,visualTransformation=PasswordVisualTransformation())
                                         OutlinedTextField(model,{model=it},Modifier.fillMaxWidth(),label={Text("Identyfikator modelu")},singleLine=true)
-                                        Button(onClick={repo.secrets.saveApiKey(apiKeyInput);apiKeyInput="";status="Zapisano ustawienia lokalnie."}) { Text("Zapisz klucz") }
+                                        Button(onClick={if(apiKeyInput.isNotBlank()) repo.secrets.saveApiKey(apiKeyInput);preferences.saveModel(model);apiKeyInput="";status="Zapisano ustawienia lokalnie."}) { Text("Zapisz ustawienia") }
                                         Text("Klucza nie wpisuj do GitHuba ani do rozmowy. W razie błędu sprawdź dostępność modelu i limit dostawcy.",style=MaterialTheme.typography.bodySmall)
                                         TextButton(onClick={repo.secrets.saveApiKey("");status="Usunięto zapisany klucz."}) { Text("Usuń zapisany klucz") }
                                         TextButton(onClick={scope.launch(Dispatchers.IO){repo.db.clearChat();refresh()}}) { Text("Wyczyść historię CORE") }
@@ -246,9 +249,10 @@ private fun AscendApp() {
     if(showAdd) {
         val isProject = tab == Tab.PROJECTS
         val isNote = tab == Tab.MORE && subpage=="Research"
+        val isTaskEdit = editingTaskId != null
         AlertDialog(
             onDismissRequest={showAdd=false},
-            title={Text(when { isProject -> "Nowy projekt"; isNote -> "Nowa notatka"; else -> "Nowe zadanie" })},
+            title={Text(when { isProject -> "Nowy projekt"; isNote -> "Nowa notatka"; isTaskEdit -> "Edytuj zadanie"; else -> "Nowe zadanie" })},
             text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(addTitle,{addTitle=it},label={Text("Tytuł")})
                 OutlinedTextField(addDetail,{addDetail=it},label={Text(if(isNote) "Treść" else "Opis")})
@@ -257,9 +261,10 @@ private fun AscendApp() {
             }},
             confirmButton={ TextButton(enabled=addTitle.isNotBlank(),onClick={
                 scope.launch(Dispatchers.IO) {
-                    when { isProject -> repo.db.addProject(addTitle,addDetail); isNote -> repo.db.addNote(addTitle,addDetail,addDue); else -> repo.db.addTask(addTitle,addDetail,addDue) }
+                    when { isProject -> repo.db.addProject(addTitle,addDetail); isNote -> repo.db.addNote(addTitle,addDetail,addDue); isTaskEdit -> repo.db.updateTask(editingTaskId!!,addTitle,addDetail,addDue); else -> repo.db.addTask(addTitle,addDetail,addDue) }
                     refresh()
                 }
+                editingTaskId=null
                 showAdd=false
             }) { Text("Zapisz") } },
             dismissButton={TextButton(onClick={showAdd=false}) { Text("Anuluj") }}
