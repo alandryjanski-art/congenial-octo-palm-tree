@@ -64,23 +64,24 @@ fun MemoryScreen(repo: AscendRepository) {
     var entries by remember { mutableStateOf(store.all()) }
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
+    var editingId by remember { mutableStateOf<Long?>(null) }
     Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text("Pamięć CORE",style=MaterialTheme.typography.headlineMedium)
         Text("Zapisuj tylko informacje, które chcesz, aby asystent wykorzystywał w kolejnych rozmowach.")
         OutlinedTextField(title,{title=it},Modifier.fillMaxWidth(),label={Text("Tytuł")})
         OutlinedTextField(body,{body=it},Modifier.fillMaxWidth(),label={Text("Treść")},minLines=2)
-        Button(enabled=title.isNotBlank()&&body.isNotBlank(),onClick={store.add(title,body);title="";body="";entries=store.all()},modifier=Modifier.fillMaxWidth()){Text("Zapisz wspomnienie")}
+        Button(enabled=title.isNotBlank()&&body.isNotBlank(),onClick={if(editingId==null) store.add(title,body) else store.update(editingId!!,title,body);title="";body="";editingId=null;entries=store.all()},modifier=Modifier.fillMaxWidth()){Text(if(editingId==null)"Zapisz wspomnienie" else "Zapisz zmiany")}
         TextButton(onClick={entries=store.all()}){Text("Odśwież")}
         LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){
             items(entries,key={it.id}){entry->
                 Card { Column(Modifier.fillMaxWidth().padding(12.dp)){
                     Text(entry.title,style=MaterialTheme.typography.titleMedium)
                     Text(entry.content)
-                    TextButton(onClick={store.delete(entry.id);entries=store.all()}){Text("Usuń")}
+                    Row { TextButton(onClick={editingId=entry.id;title=entry.title;body=entry.content}){Text("Edytuj")} ; TextButton(onClick={store.delete(entry.id);entries=store.all();if(editingId==entry.id){editingId=null;title="";body=""}}){Text("Usuń")} }
                 } }
             }
         }
-        TextButton(onClick={store.clear();entries=emptyList()}){Text("Usuń całą pamięć CORE")}
+        TextButton(onClick={store.clear();entries=emptyList();editingId=null;title="";body=""}){Text("Usuń całą pamięć CORE")}
     }
 }
 
