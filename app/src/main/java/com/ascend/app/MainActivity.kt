@@ -78,6 +78,7 @@ private fun AscendChatApp() {
     var profileText by remember { mutableStateOf("") }
     var workspaceOpen by remember { mutableStateOf(false) }
     var commandCenterOpen by remember { mutableStateOf(false) }
+    var chatMenuExpanded by remember { mutableStateOf(false) }
     var restoreConfirm by remember { mutableStateOf(false) }
     var backupPassword by remember { mutableStateOf("") }
     var automationTitle by remember { mutableStateOf("") }
@@ -332,30 +333,30 @@ private fun AscendChatApp() {
                     title = {
                         Column {
                             Text("ASCEND AI", fontWeight = FontWeight.Bold)
-                            Text("Jeden czat. Cała moc AI.", style = MaterialTheme.typography.labelSmall)
+                            Text("Jeden czat. Wszystkie narzędzia.", style = MaterialTheme.typography.labelSmall)
                         }
                     },
                     actions = {
-                        IconButton(onClick = {
-                            profileText = repo.profile.profile()
-                            profileOpen = true
-                        }) {
-                            Icon(Icons.Default.Person, contentDescription = "Profil użytkownika")
-                        }
-                        IconButton(onClick = { workspaceOpen = true; refreshWorkspace() }) {
-                            Icon(Icons.Default.FolderOpen, contentDescription = "Projekty, zadania i pliki")
-                        }
-                        IconButton(onClick = { memoryOpen = true; refreshMemories() }) {
-                            Icon(Icons.Default.Psychology, contentDescription = "Pamięć AI")
-                        }
-                        IconButton(onClick = { commandCenterOpen=true; refreshWorkspace(); refreshCommandCenter() }) {
-                            Icon(Icons.Default.Dashboard, contentDescription = "Centrum ASCEND")
-                        }
-                        IconButton(onClick = { settingsOpen = true }) {
-                            Icon(Icons.Default.Tune, contentDescription = "Ustawienia AI")
-                        }
-                        IconButton(onClick = { if (!busy) clearConfirm = true }) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "Wyczyść główny czat")
+                        Box {
+                            IconButton(onClick = { chatMenuExpanded = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "Narzędzia czatu")
+                            }
+                            DropdownMenu(expanded = chatMenuExpanded, onDismissRequest = { chatMenuExpanded = false }) {
+                                DropdownMenuItem(text = { Text("Pliki, projekty i zadania") }, leadingIcon = { Icon(Icons.Default.FolderOpen, contentDescription = null) }, onClick = { chatMenuExpanded=false; workspaceOpen=true; refreshWorkspace() })
+                                DropdownMenuItem(text = { Text("Pamięć AI") }, leadingIcon = { Icon(Icons.Default.Psychology, contentDescription = null) }, onClick = { chatMenuExpanded=false; memoryOpen=true; refreshMemories() })
+                                DropdownMenuItem(text = { Text("Profil") }, leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) }, onClick = { chatMenuExpanded=false; profileText=repo.profile.profile(); profileOpen=true })
+                                DropdownMenuItem(text = { Text("Przypomnienia, nauka i kopia") }, leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) }, onClick = { chatMenuExpanded=false; commandCenterOpen=true; refreshWorkspace(); refreshCommandCenter() })
+                                DropdownMenuItem(text = { Text("Udostępnij rozmowę") }, leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) }, onClick = {
+                                    chatMenuExpanded=false
+                                    val transcript=chat.joinToString("\n\n") { item -> (if(item.role=="user") "TY" else "ASCEND AI")+":\n"+item.message }
+                                    if(transcript.isNotBlank()) {
+                                        val shareIntent=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,transcript) }
+                                        context.startActivity(Intent.createChooser(shareIntent,"Udostępnij rozmowę"))
+                                    } else status="Nie ma jeszcze wiadomości do udostępnienia."
+                                })
+                                DropdownMenuItem(text = { Text("Ustawienia AI") }, leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null) }, onClick = { chatMenuExpanded=false; settingsOpen=true })
+                                DropdownMenuItem(text = { Text("Wyczyść rozmowę") }, leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null) }, onClick = { chatMenuExpanded=false; if(!busy) clearConfirm=true })
+                            }
                         }
                     }
                 )
@@ -377,6 +378,10 @@ private fun AscendChatApp() {
                                     scope.launch { sendMessage(message) }
                                 })
                             )
+                            IconButton(
+                                enabled = !busy,
+                                onClick = { documentLauncher.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/*", "application/json", "application/xml")) }
+                            ) { Icon(Icons.Default.AttachFile, contentDescription = "Dodaj plik do ASCEND") }
                             IconButton(
                                 enabled = !busy,
                                 onClick = {
@@ -492,17 +497,10 @@ private fun AscendChatApp() {
     if (commandCenterOpen) {
         AlertDialog(
             onDismissRequest = { commandCenterOpen=false },
-            title = { Text("Centrum ASCEND") },
+            title = { Text("Narzędzia czatu") },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max=620.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Text("Jeden panel do najważniejszych funkcji.", style=MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick={
-                        val transcript=chat.joinToString("\n\n") { item -> (if(item.role=="user") "TY" else "ASCEND AI")+":\n"+item.message }
-                        if(transcript.isNotBlank()) {
-                            val shareIntent=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,transcript) }
-                            context.startActivity(Intent.createChooser(shareIntent,"Udostępnij główny czat"))
-                        } else status="Nie ma jeszcze wiadomości do udostępnienia."
-                    },modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Share,contentDescription=null); Spacer(Modifier.width(8.dp)); Text("Udostępnij czat") }
+                    Text("Wszystkie funkcje dodatkowe są dostępne z rozmowy. Nie ma osobnych ekranów głównych ani zakładek.", style=MaterialTheme.typography.bodySmall)
                     Card {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement=Arrangement.spacedBy(4.dp)) {
                             Text("Przegląd", fontWeight=FontWeight.Bold)

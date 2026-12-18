@@ -1,9 +1,12 @@
-# ASCEND AI 36.0
+# ASCEND AI 37.0
 
-Android personal AI workspace built around one main chat, local profile and memory, OpenRouter function calling, project/task management, web research and imported-document intelligence.
+Android personal AI assistant built around a single chat. All AI capabilities are available through natural language and tool calling in the conversation; a compact chat menu provides only device-level utilities such as settings, file picking and portable backup.
 
 ## Capabilities
 - One persistent main chat; previous conversations are consolidated without deleting messages.
+- Chat-first interface: no dashboard tab or separate navigation area. Profile, memory, projects, tasks and utility actions are reachable from one compact chat menu.
+- Attach documents directly from the chat composer; the assistant can search, inspect and read imported content.
+- Goals, tasks, projects, reminders, flashcards, spaced repetition, research sources and memory can be managed by asking the assistant in natural language.
 - OpenRouter-compatible streaming tool calls, with a bounded four-round execution loop.
 - Specialist routing for learning, planning, research, projects, files, analysis and general chat.
 - Calculator, local date/time, public web search, local memory search/save, project and task management, editable memory, document search/read/create.
@@ -102,7 +105,7 @@ Enter an OpenRouter API key and a model that supports OpenAI-compatible function
 
 ## 33.0 Command Center
 - Added one compact dashboard for tasks, projects, reminders, learning reviews, backup/restore and local diagnostics.
-- The existing single-chat experience remains the primary interface; the center is an optional utility panel.
+- The dashboard is not a navigation destination in the chat-first interface; the assistant provides summaries directly in conversation.
 
 ## 34.0 Learning Intelligence
 - Flashcards now persist next-review timestamps, ease factor and repetition count.
@@ -120,6 +123,13 @@ Enter an OpenRouter API key and a model that supports OpenAI-compatible function
 - Backup import restricts archive paths, verifies authenticated encryption and manifest hashes, enforces size bounds and stages files before replacement.
 - Notification permission can be requested from the Command Center on Android 13+.
 - No telemetry or API key data is included in backup archives.
+
+## 37.0 Chat-first interface
+- Removed the row of separate profile, workspace, memory and dashboard navigation buttons.
+- Replaced them with one compact chat menu; all primary interaction remains in the single conversation.
+- Added direct document attachment from the chat composer.
+- The assistant system instructions explicitly route goals, projects, tasks, memory, study, research and reminders through chat tools when requested.
+- Settings, profile, memory, file selection and portable backup remain available as lightweight dialogs or Android system pickers, not separate app sections.
 
 ## Remaining validation
 - Run GitHub Actions compilation, unit tests and Android lint on this exact commit.
