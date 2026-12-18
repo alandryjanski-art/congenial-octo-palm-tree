@@ -1,4 +1,4 @@
-# ASCEND AI 37.0
+# ASCEND AI 38.0
 
 Android personal AI assistant built around a single chat. All AI capabilities are available through natural language and tool calling in the conversation; a compact chat menu provides only device-level utilities such as settings, file picking and portable backup.
 
@@ -130,6 +130,11 @@ Enter an OpenRouter API key and a model that supports OpenAI-compatible function
 - Added direct document attachment from the chat composer.
 - The assistant system instructions explicitly route goals, projects, tasks, memory, study, research and reminders through chat tools when requested.
 - Settings, profile, memory, file selection and portable backup remain available as lightweight dialogs or Android system pickers, not separate app sections.
+
+## 38.0 Runtime hardening
+- OpenRouter tool-call execution rejects missing IDs, invalid function names, malformed JSON arguments and argument payloads larger than 16 KB.
+- Tool-call batches are capped at eight calls per round to bound model-generated work and local resource use.
+- GitHub Actions validates debug compilation, JVM unit tests and Android lint; physical-device checks remain a separate release requirement.
 
 ## Remaining validation
 - Run GitHub Actions compilation, unit tests and Android lint on this exact commit.

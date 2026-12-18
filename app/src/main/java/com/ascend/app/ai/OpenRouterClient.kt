@@ -135,6 +135,7 @@ class OpenRouterClient {
                 return@withContext result
             }
             if (round == 3) throw IllegalStateException("AI osiągnęło limit czterech rund narzędzi. Podziel zadanie na mniejsze kroki.")
+            require(calls.size <= 8) { "Model zwrócił zbyt wiele wywołań narzędzi w jednej rundzie (limit: 8)." }
             val toolCalls = JSONArray()
             calls.values.forEach(toolCalls::put)
             history.put(JSONObject().put("role", "assistant")
@@ -144,11 +145,15 @@ class OpenRouterClient {
                 val id = call.optString("id")
                 val function = call.optJSONObject("function") ?: JSONObject()
                 val name = function.optString("name")
-                val args = runCatching { JSONObject(function.optString("arguments", "{}")) }.getOrElse { JSONObject() }
+                val rawArguments = function.optString("arguments", "{}")
                 val result = try {
+                    require(id.isNotBlank()) { "Wywołanie narzędzia nie zawiera identyfikatora." }
+                    require(name.isNotBlank() && name.length <= 80) { "Wywołanie narzędzia zawiera nieprawidłową nazwę." }
+                    require(rawArguments.length <= 16_000) { "Argumenty narzędzia przekraczają limit 16 KB." }
+                    val args = JSONObject(rawArguments)
                     executeTool(name, args)
                 } catch (error: Exception) {
-                    "Narzędzie nie wykonało zadania: " + (error.message ?: "nieznany błąd")
+                    "Narzędzie nie wykonało zadania: " + (error.message ?: "nieprawidłowe wywołanie")
                 }
                 history.put(JSONObject().put("role", "tool").put("tool_call_id", id).put("content", result.take(12_000)))
             }
