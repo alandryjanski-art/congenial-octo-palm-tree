@@ -85,6 +85,8 @@ class ToolExecutor(private val context:Context,private val memory:CoreMemoryStor
             "document_search"->workspace.relevantDocuments(args.optString("query")).let { list -> if(list.isEmpty()) "Nie znaleziono dokumentów." else list.joinToString("\n") { "Dokument #${it.id}: ${it.name}\n${it.content.take(700)}" } }
             "document_read"->workspace.documents().firstOrNull { it.id==args.optLong("document_id") }?.let { "Dokument: ${it.name}\n${it.content.take(18000)}" } ?: "Nie znaleziono dokumentu."
             "document_create"->"Utworzono dokument #"+workspace.addDocument(args.optString("name"),args.optString("mime_type","text/markdown"),args.optString("content"))+"."
+            "document_inspect"->workspace.documents().firstOrNull { it.id==args.optLong("document_id") }?.let { FileIntelligence.inspect(it) } ?: "Nie znaleziono dokumentu."
+            "document_chunks"->workspace.documents().firstOrNull { it.id==args.optLong("document_id") }?.let { FileIntelligence.searchChunks(it,args.optString("query"),args.optInt("limit",5)) } ?: "Nie znaleziono dokumentu."
             "goal_create"->"Zapisano cel #"+intelligence.createGoal(args.optString("title"),args.optString("description"))+"."
             "goal_list"->intelligence.goals().let { list -> if(list.isEmpty()) "Brak celów." else list.joinToString("\n") { g -> "#"+g.id+" "+g.title+" ["+g.status+"]" } }
             "goal_plan"->GoalPlanner.breakdown(args.optString("goal")).joinToString("\n") { it.order.toString()+". "+it.title+": "+it.outcome }
