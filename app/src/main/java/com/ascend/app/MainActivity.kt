@@ -78,6 +78,7 @@ private fun AscendChatApp() {
     var profileText by remember { mutableStateOf("") }
     var workspaceOpen by remember { mutableStateOf(false) }
     var commandCenterOpen by remember { mutableStateOf(false) }
+    var restoreConfirm by remember { mutableStateOf(false) }
     var backupPassword by remember { mutableStateOf("") }
     var automationTitle by remember { mutableStateOf("") }
     var automationNote by remember { mutableStateOf("") }
@@ -570,7 +571,7 @@ private fun AscendChatApp() {
                     OutlinedTextField(backupPassword,{backupPassword=it.take(128)},modifier=Modifier.fillMaxWidth(),label={Text("Hasło kopii (min. 10 znaków)")},visualTransformation=PasswordVisualTransformation(),singleLine=true)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled=backupPassword.length>=10,onClick={backupExportLauncher.launch("ASCEND-backup.json")},modifier=Modifier.weight(1f)) { Text("Eksportuj") }
-                        OutlinedButton(enabled=backupPassword.length>=10,onClick={backupImportLauncher.launch(arrayOf("application/json","text/*"))},modifier=Modifier.weight(1f)) { Text("Przywróć") }
+                        OutlinedButton(enabled=backupPassword.length>=10,onClick={restoreConfirm=true},modifier=Modifier.weight(1f)) { Text("Przywróć") }
                     }
                     Text("Użyj tego samego hasła przy przywracaniu. Kopię możesz przenieść na inne urządzenie.",style=MaterialTheme.typography.labelSmall)
                     Divider()
@@ -582,6 +583,16 @@ private fun AscendChatApp() {
                 }
             },
             confirmButton={ TextButton(onClick={ commandCenterOpen=false }) { Text("Gotowe") } }
+        )
+    }
+
+    if(restoreConfirm) {
+        AlertDialog(
+            onDismissRequest={restoreConfirm=false},
+            title={Text("Przywrócić kopię?")},
+            text={Text("Przywracanie zastąpi obecne czaty, projekty, zadania, dokumenty, pamięć i ustawienia objęte kopią. Najpierw upewnij się, że masz aktualną kopię bieżących danych.")},
+            confirmButton={ TextButton(onClick={ restoreConfirm=false; backupImportLauncher.launch(arrayOf("application/json","text/*")) }) { Text("Wybierz kopię") } },
+            dismissButton={ TextButton(onClick={restoreConfirm=false}) { Text("Anuluj") } }
         )
     }
 

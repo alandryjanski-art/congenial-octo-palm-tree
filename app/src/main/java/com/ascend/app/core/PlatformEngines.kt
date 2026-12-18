@@ -181,6 +181,12 @@ object BackupEngine {
             val temp=File(target.parentFile,target.name+".restore")
             target.parentFile?.mkdirs()
             temp.writeBytes(bytes)
+            if(target.parentFile?.name=="databases") {
+                val checkDb=SQLiteDatabase.openDatabase(temp.absolutePath,null,SQLiteDatabase.OPEN_READONLY)
+                val healthy=try { checkDb.rawQuery("PRAGMA quick_check",null).use { it.moveToFirst() && it.getString(0)=="ok" } }
+                    finally { checkDb.close() }
+                require(healthy) { "Baza danych jest uszkodzona: "+target.name }
+            }
             target to temp
         }
         val backups=mutableListOf<Pair<File,File>>()
