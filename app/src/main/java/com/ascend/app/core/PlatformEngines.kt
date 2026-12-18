@@ -50,9 +50,14 @@ class AutomationStore(context:Context) : SQLiteOpenHelper(context,"ascend_automa
     }
     private fun schedule(id:Long,title:String,note:String,delay:Long,daily:Boolean) {
         val data=workDataOf("rule_id" to id,"title" to title,"note" to note)
-        val request=if(daily) PeriodicWorkRequestBuilder<ReminderWorker>(24,TimeUnit.HOURS).setInitialDelay(delay,TimeUnit.MINUTES).setInputData(data).build()
-        else OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(delay,TimeUnit.MINUTES).setInputData(data).build()
-        WorkManager.getInstance(app).enqueueUniqueWork("ascend-reminder-$id",ExistingWorkPolicy.REPLACE,request)
+        val manager=WorkManager.getInstance(app)
+        if(daily) {
+            val request=PeriodicWorkRequestBuilder<ReminderWorker>(24,TimeUnit.HOURS).setInitialDelay(delay,TimeUnit.MINUTES).setInputData(data).build()
+            manager.enqueueUniquePeriodicWork("ascend-reminder-$id",ExistingPeriodicWorkPolicy.UPDATE,request)
+        } else {
+            val request=OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(delay,TimeUnit.MINUTES).setInputData(data).build()
+            manager.enqueueUniqueWork("ascend-reminder-$id",ExistingWorkPolicy.REPLACE,request)
+        }
     }
 }
 
@@ -121,7 +126,6 @@ object LearningScheduler {
 /** Local, non-invasive diagnostics. Does not read secrets or upload telemetry. */
 object DiagnosticsEngine {
     fun inspect(context:Context,automationCount:Int):String {
-        val pm=context.packageManager
         val notifications=NotificationManagerCompat.from(context).areNotificationsEnabled()
         val free=context.filesDir.usableSpace
         val total=context.filesDir.totalSpace
