@@ -44,7 +44,13 @@ object ToolCatalog {
         {"type":"function","function":{"name":"study_card_grade","description":"Ocenia powtórzenie fiszki.","parameters":{"type":"object","properties":{"card_id":{"type":"integer"},"correct":{"type":"boolean"}},"required":["card_id","correct"]}}},
         {"type":"function","function":{"name":"checkpoint_save","description":"Zapisuje punkt kontrolny projektu.","parameters":{"type":"object","properties":{"project":{"type":"string"},"summary":{"type":"string"}},"required":["project","summary"]}}},
         {"type":"function","function":{"name":"source_save","description":"Zapisuje źródło HTTPS.","parameters":{"type":"object","properties":{"title":{"type":"string"},"url":{"type":"string"},"note":{"type":"string"}},"required":["title","url"]}}},
-        {"type":"function","function":{"name":"dashboard_summary","description":"Podsumowuje cele, zadania, projekty, pamięć, dokumenty i naukę.","parameters":{"type":"object","properties":{},"required":[]}}}
+        {"type":"function","function":{"name":"dashboard_summary","description":"Podsumowuje cele, zadania, projekty, pamięć, dokumenty i naukę.","parameters":{"type":"object","properties":{},"required":[]}}},
+        {"type":"function","function":{"name":"memory_assess","description":"Ocenia kategorię i potrzebę potwierdzenia informacji przed zapisem do pamięci.","parameters":{"type":"object","properties":{"title":{"type":"string"},"content":{"type":"string"}},"required":["title","content"]}}},
+        {"type":"function","function":{"name":"milestone_list","description":"Pokazuje kamienie milowe celu.","parameters":{"type":"object","properties":{"goal_id":{"type":"integer"}},"required":["goal_id"]}}},
+        {"type":"function","function":{"name":"checkpoint_list","description":"Pokazuje zapisane punkty kontrolne projektu.","parameters":{"type":"object","properties":{"project":{"type":"string"}},"required":["project"]}}},
+        {"type":"function","function":{"name":"source_list","description":"Pokazuje zapisane źródła researchu.","parameters":{"type":"object","properties":{},"required":[]}}},
+        {"type":"function","function":{"name":"agent_delegate_plan","description":"Tworzy plan delegowania zadania do ról specjalistycznych.","parameters":{"type":"object","properties":{"task":{"type":"string"},"complexity":{"type":"integer"}},"required":["task","complexity"]}}},
+        {"type":"function","function":{"name":"quality_check","description":"Sprawdza podstawowe sygnały jakości odpowiedzi.","parameters":{"type":"object","properties":{"answer":{"type":"string"},"has_sources":{"type":"boolean"}},"required":["answer"]}}}
         ]
         """.trimIndent()
     )
@@ -81,6 +87,12 @@ class ToolExecutor(private val context:Context,private val memory:CoreMemoryStor
             "checkpoint_save"->"Zapisano punkt kontrolny #"+intelligence.checkpoint(args.optString("project"),args.optString("summary"))+"."
             "source_save"->"Zapisano źródło #"+intelligence.saveSource(args.optString("title"),args.optString("url"),args.optString("note"))+"."
             "dashboard_summary"->intelligence.dashboard(workspace,memory.all().size)
+            "memory_assess"->MemoryIntelligence.assess(args.optString("title"),args.optString("content")).let { "Kategoria: "+it.category+"; pewność: "+it.confidence+"; wymaga potwierdzenia: "+it.requiresConfirmation+". "+it.reason }
+            "milestone_list"->intelligence.milestones(args.optLong("goal_id")).let { list -> if(list.isEmpty()) "Brak etapów dla tego celu." else list.joinToString("\n") { m -> "#"+m.id+" "+m.title+" ["+m.status+"]" } }
+            "checkpoint_list"->intelligence.checkpoints(args.optString("project")).let { list -> if(list.isEmpty()) "Brak punktów kontrolnych." else list.joinToString("\n") { p -> "#"+p.id+" "+p.createdAt+": "+p.summary } }
+            "source_list"->intelligence.sources().let { list -> if(list.isEmpty()) "Brak zapisanych źródeł." else list.joinToString("\n") { s -> "#"+s.id+" "+s.title+" | "+s.url+" | "+s.note } }
+            "agent_delegate_plan"->AgentCoordinator.delegate(args.optString("task"),args.optInt("complexity",5)).joinToString("\n") { it.role+": "+it.objective }
+            "quality_check"->ResponseQuality.inspect(args.optString("answer"),args.optBoolean("has_sources")).let { "Ocena heurystyczna: "+it.score+"/100. "+it.warnings.joinToString("; ") }
             else->"Nieznane narzędzie. Żadne działanie nie zostało wykonane."
         }
     }
