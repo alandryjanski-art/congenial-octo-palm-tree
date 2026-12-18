@@ -16,7 +16,7 @@ class CoreMemoryStore(context:Context):SQLiteOpenHelper(context,"ascend_memory.d
     }
     override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int) {
         if(oldVersion<2) {
-            db.execSQL("ALTER TABLE memories ADD COLUMN category TEXT NOT NULL DEFAULT 'GENERAL'")
+            db.execSQL("ALTER TABLE memories ADD COLUMN category TEXT NOT NULL DEFAULT 'FACT'")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_memory_category_created ON memories(category,created_at)")
         }
     }
@@ -54,5 +54,5 @@ class CoreMemoryStore(context:Context):SQLiteOpenHelper(context,"ascend_memory.d
         require(title.length<=160 && content.length<=5_000) { "Wpis pamięci może mieć maksymalnie 160 znaków tytułu i 5000 znaków treści." }
         require(!MemoryIntelligence.containsSensitive(title,content)) { "Pamięć nie zapisuje sekretów, danych kontaktowych ani prywatnych informacji." }
     }
-    private fun decode(id:Long,title:String,content:String,created:Long,category:String)=MemoryEntry(id,title,content,created,runCatching { MemoryCategory.valueOf(category) }.getOrDefault(MemoryCategory.GENERAL))
+    private fun decode(id:Long,title:String,content:String,created:Long,category:String)=MemoryEntry(id,title,content,created,runCatching { MemoryCategory.valueOf(category) }.getOrDefault(MemoryCategory.FACT))
 }
