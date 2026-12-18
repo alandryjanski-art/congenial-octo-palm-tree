@@ -16,8 +16,7 @@ object ResearchEngine {
         require(uri.scheme.equals("https", true) && uri.userInfo == null) { "Research obsługuje wyłącznie adresy HTTPS bez danych logowania." }
         val host = uri.host ?: throw IllegalArgumentException("Nieprawidłowy host.")
         require(!host.equals("localhost", true) && !host.endsWith(".local", true) && !host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}"""))) { "Adres lokalny lub IP nie jest dozwolony." }
-        val addresses = InetAddress.getAllByName(host)
-        require(addresses.isNotEmpty() && addresses.none { it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress || it.isMulticastAddress }) { "Adres wskazuje na sieć prywatną." }
+        validateHost(host)
         var current = uri.toURL()
         var connection: HttpURLConnection? = null
         try {
@@ -35,6 +34,7 @@ object ResearchEngine {
                     val location = c.getHeaderField("Location") ?: throw IllegalArgumentException("Przekierowanie bez adresu.")
                     val next = URI(current.toString()).resolve(location)
                     require(next.scheme.equals("https", true) && next.host != null) { "Przekierowanie poza HTTPS zablokowane." }
+                    validateHost(next.host)
                     c.disconnect()
                     current = next.toURL()
                     connection = null
@@ -42,7 +42,7 @@ object ResearchEngine {
                     require(status in 200..299) { "Serwer zwrócił HTTP $status." }
                     val type = c.contentType.orEmpty().lowercase()
                     require(type.contains("text/html") || type.contains("text/plain") || type.contains("application/xhtml")) { "Ten typ pliku nie jest obsługiwany." }
-                    val body = c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().take(500_000) }
+                    val body = c.inputStream.use { input ->\n                        val output = java.io.ByteArrayOutputStream(); val buffer = ByteArray(8192); var total = 0\n                        while (true) { val n = input.read(buffer); if (n < 0) break; total += n; require(total <= 500_000) { "Strona przekracza limit 500 KB." }; output.write(buffer, 0, n) }\n                        output.toString("UTF-8")\n                    }
                     val title = Regex("(?is)<title[^>]*>(.*?)</title>").find(body)?.groupValues?.get(1)?.let(::plainText)?.take(240).orEmpty()
                     val text = plainText(body).take(12000)
                     require(text.isNotBlank()) { "Nie udało się odczytać tekstu strony." }
@@ -53,7 +53,7 @@ object ResearchEngine {
         } finally { connection?.disconnect() }
     }
 
-    private fun plainText(html: String): String = html
+    private fun validateHost(host: String) {\n        require(!host.equals("localhost", true) && !host.endsWith(".local", true) && !host.matches(Regex("""\\d{1,3}(\\.\\d{1,3}){3}"""))) { "Adres lokalny lub IP nie jest dozwolony." }\n        val addresses = InetAddress.getAllByName(host)\n        require(addresses.isNotEmpty() && addresses.none { it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress || it.isMulticastAddress }) { "Adres wskazuje na sieć prywatną." }\n    }\n\n    private fun plainText(html: String): String = html
         .replace(Regex("(?is)<(script|style|noscript|svg)[^>]*>.*?</\\1>"), " ")
         .replace(Regex("(?i)<(br|/p|/div|/li|/h[1-6]|/tr)[^>]*>"), "\n")
         .replace(Regex("<[^>]+>"), " ")

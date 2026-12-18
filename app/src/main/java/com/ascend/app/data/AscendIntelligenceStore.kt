@@ -76,7 +76,7 @@ class AscendIntelligenceStore(context: Context) : SQLiteOpenHelper(context, "asc
         return writableDatabase.update("milestones", ContentValues().apply { put("status", status) }, "id=?", arrayOf(id.toString()))
     }
     fun projectProgress(project: String, workspace: WorkspaceStore): String {
-        val tasks = workspace.tasks().filter { it.projectId != null && workspace.projects().any { p -> p.id == it.projectId && p.title.equals(project, true) } }
+        val tasks = workspace.tasks(includeDone = true).filter { it.projectId != null && workspace.projects().any { p -> p.id == it.projectId && p.title.equals(project, true) } }
         val done = tasks.count { it.status == "done" }
         return "Projekt: $project\\nZadania otwarte: ${tasks.size}\\nZadania ukończone: $done\\nPostęp zadań: ${if(tasks.isEmpty()) 0 else done * 100 / tasks.size}%"
     }
