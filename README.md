@@ -51,3 +51,16 @@ Enter an OpenRouter API key and a model that supports OpenAI-compatible function
 - Milestone completion tracking.
 - Project task-progress summaries and explicit completion accounting.
 - Goal → milestone → project/task workflow guidance in the assistant context.
+
+
+## 25.0 File Intelligence
+- Local file import through Android document selection; no broad storage permission.
+- Bounded document chunking, chunk search and document inspection tools.
+- Search results include document name and chunk number for traceable references.
+- Imported file content remains local until the assistant explicitly uses document tools.
+
+## 26.0 Agent Orchestration
+- Sequential specialist pipeline: planner, subject specialist and reviewer.
+- Each stage can use separately configured PLANNING, RESEARCH and ANALYSIS models, falling back to the main model.
+- Triggered for complex, multi-step prompts; each stage has bounded input/output.
+- Specialist stages are read-only analysts. The main assistant remains responsible for permitted tool calls and final response.

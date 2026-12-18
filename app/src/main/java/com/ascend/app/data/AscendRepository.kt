@@ -28,8 +28,12 @@ class AscendRepository(context:Context) {
         val key=secrets.apiKey() ?: throw IllegalStateException("Dodaj klucz OpenRouter w Ustawieniach.")
         val (decision,basePrompt)=withContext(Dispatchers.IO) { orchestrator.buildContext(message) }
         val selectedModel=ModelRouter.select(decision.agent,model,preferences)
+        val agentStages=if(com.ascend.app.core.AgentExecutionCoordinator.shouldRun(message)) {
+            withContext(Dispatchers.IO) { com.ascend.app.core.AgentExecutionCoordinator.run(key,message,selectedModel,preferences,ai) }
+        } else emptyList()
+        val agentContext=if(agentStages.isEmpty()) "" else "\n\nANALIZA AGENTÓW ASCEND (wyniki robocze, wymagają weryfikacji):\n"+agentStages.joinToString("\n\n") { "ETAP ${it.role.uppercase()} [${it.model}]:\n${it.output}" }
         val customPrompt=userInstructions.trim().take(2_000).let { custom ->
-            if(custom.isBlank()) basePrompt else "$basePrompt\n\nDodatkowe preferencje użytkownika (uwzględniaj, jeśli są bezpieczne i pasują do prośby):\n$custom"
+            if(custom.isBlank()) basePrompt+agentContext else "$basePrompt\n\nDodatkowe preferencje użytkownika (uwzględniaj, jeśli są bezpieczne i pasują do prośby):\n$custom"+agentContext
         }
         val history=withContext(Dispatchers.IO) {
             val selected=mutableListOf<Pair<String,String>>(); var budget=preferences.historyCharacters()
