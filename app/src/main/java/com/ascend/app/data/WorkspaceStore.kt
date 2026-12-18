@@ -9,6 +9,9 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.util.zip.ZipInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.Writer
 
 data class ProjectItem(val id: Long,val title: String,val description: String,val status: String,val updatedAt: Long)
 data class TaskItem(val id: Long,val projectId: Long?,val title: String,val description: String,val dueAt: String,val priority: String,val status: String)
@@ -33,13 +36,17 @@ class WorkspaceStore(private val context: Context): SQLiteOpenHelper(context,"as
     }
     fun updateProject(id:Long,title:String?=null,description:String?=null,status:String?=null):Int {
         val values=ContentValues().apply {
-            title?.let { put("title",it.trim().take(100)) }; description?.let { put("description",it.trim().take(3000)) }
-            status?.let { require(it in listOf("active","paused","done")); put("status",it) }; put("updated_at",System.currentTimeMillis())
+            title?.let { val clean=it.trim(); require(clean.isNotBlank()) { "Nazwa projektu nie może być pusta." }; put("title",clean.take(100)) }
+            description?.let { put("description",it.trim().take(3000)) }
+            status?.let { require(it in listOf("active","paused","done")); put("status",it) }
         }
+        require(values.size()>0) { "Nie podano żadnej zmiany projektu." }
+        values.put("updated_at",System.currentTimeMillis())
         return writableDatabase.update("projects",values,"id=?",arrayOf(id.toString()))
     }
     fun createTask(title:String,description:String="",projectId:Long?=null,dueAt:String="",priority:String="normal"):Long {
         require(title.isNotBlank()) { "Nazwa zadania jest wymagana." }; require(priority in listOf("low","normal","high")) { "Nieprawidłowy priorytet." }
+        require(dueAt.length<=40) { "Termin zadania jest zbyt długi." }
         if(projectId!=null) require(projects().any { it.id==projectId }) { "Nie znaleziono projektu." }
         val now=System.currentTimeMillis()
         return writableDatabase.insertOrThrow("tasks",null,ContentValues().apply {
@@ -54,12 +61,13 @@ class WorkspaceStore(private val context: Context): SQLiteOpenHelper(context,"as
     fun completeTask(id:Long):Int = writableDatabase.update("tasks",ContentValues().apply { put("status","done"); put("updated_at",System.currentTimeMillis()) },"id=?",arrayOf(id.toString()))
     fun updateTask(id:Long,title:String?=null,description:String?=null,dueAt:String?=null,priority:String?=null):Int {
         val values=ContentValues().apply {
-            title?.let { put("title",it.trim().take(120)) }
+            title?.let { val clean=it.trim(); require(clean.isNotBlank()) { "Nazwa zadania nie może być pusta." }; put("title",clean.take(120)) }
             description?.let { put("description",it.trim().take(3000)) }
-            dueAt?.let { put("due_at",it.trim().take(40)) }
+            dueAt?.let { require(it.length<=40) { "Termin zadania jest zbyt długi." }; put("due_at",it.trim()) }
             priority?.let { require(it in listOf("low","normal","high")); put("priority",it) }
-            put("updated_at",System.currentTimeMillis())
         }
+        require(values.size()>0) { "Nie podano żadnej zmiany zadania." }
+        values.put("updated_at",System.currentTimeMillis())
         return writableDatabase.update("tasks",values,"id=?",arrayOf(id.toString()))
     }
     fun addDocument(name:String,mimeType:String,content:String):Long {
@@ -85,16 +93,80 @@ class WorkspaceStore(private val context: Context): SQLiteOpenHelper(context,"as
         } ?: throw IllegalStateException("Nie można otworzyć pliku.")
         val lower=displayName.lowercase()
         val content=when {
-            lower.endsWith(".pdf") || mime=="application/pdf" -> { PDFBoxResourceLoader.init(context); PDDocument.load(bytes).use { PDFTextStripper().getText(it) } }
+            lower.endsWith(".pdf") || mime=="application/pdf" -> {
+                PDFBoxResourceLoader.init(context)
+                PDDocument.load(bytes).use { document ->
+                    require(document.numberOfPages in 1..2_000) { "PDF ma nieobsługiwaną liczbę stron (limit: 2000)." }
+                    val writer=BoundedStringWriter(250_000)
+                    PDFTextStripper().writeText(document,writer)
+                    writer.value()
+                }
+            }
             lower.endsWith(".docx") || mime.contains("wordprocessingml") -> {
                 val xml=ZipInputStream(bytes.inputStream()).use { zip ->
-                    var found=""; while(true) { val entry=zip.nextEntry ?: break; if(entry.name=="word/document.xml") { found=zip.readBytes().toString(Charsets.UTF_8); break } }; found
+                    var found:String?=null
+                    var entries=0
+                    var totalUnpacked=0
+                    while(true) {
+                        val entry=zip.nextEntry ?: break
+                        entries++
+                        require(entries<=1_000) { "Dokument DOCX zawiera zbyt wiele elementów." }
+                        val entryBytes=readBounded(zip,2*1024*1024)
+                        totalUnpacked+=entryBytes.size
+                        require(totalUnpacked<=8*1024*1024) { "Rozpakowany dokument DOCX przekracza limit 8 MB." }
+                        if(entry.name=="word/document.xml") {
+                            found=String(entryBytes,Charsets.UTF_8)
+                            break
+                        }
+                    }
+                    found ?: throw IllegalArgumentException("Dokument DOCX nie zawiera głównej treści.")
                 }
-                xml.replace(Regex("</w:p>"),"\n").replace(Regex("<[^>]+>")," ").replace("&amp;","&").replace("&lt;","<").replace("&gt;",">").replace("&quot;","\"")
+                xml.replace(Regex("(?i)</w:p>"),"\n")
+                    .replace(Regex("(?i)<w:tab[^>]*/>"),"\t")
+                    .replace(Regex("<[^>]+>")," ")
+                    .replace("&amp;","&").replace("&lt;","<").replace("&gt;",">")
+                    .replace("&quot;","\"").replace("&apos;","'")
             }
-            lower.endsWith(".txt")||lower.endsWith(".md")||lower.endsWith(".csv")||lower.endsWith(".json")||lower.endsWith(".xml")||lower.endsWith(".html")||mime.startsWith("text/")||mime=="application/json" -> bytes.toString(Charsets.UTF_8)
+            lower.endsWith(".html") || mime=="text/html" -> extractHtmlText(bytes.toString(Charsets.UTF_8))
+            lower.endsWith(".txt")||lower.endsWith(".md")||lower.endsWith(".csv")||lower.endsWith(".json")||lower.endsWith(".xml")||mime.startsWith("text/")||mime=="application/json"||mime=="application/xml" -> bytes.toString(Charsets.UTF_8)
             else -> throw IllegalArgumentException("Obsługiwane pliki: PDF, DOCX, TXT, MD, CSV, JSON, XML i HTML.")
         }
+        require(content.length<=250_000) { "Wyodrębniony tekst przekracza limit 250 000 znaków." }
         return addDocument(displayName,mime,content.trim())
     }
+}
+
+
+private fun readBounded(input:InputStream,limit:Int):ByteArray {
+    val output=ByteArrayOutputStream()
+    val buffer=ByteArray(8192)
+    var total=0
+    while(true) {
+        val count=input.read(buffer)
+        if(count<0) break
+        total+=count
+        require(total<=limit) { "Rozpakowana treść dokumentu przekracza bezpieczny limit." }
+        output.write(buffer,0,count)
+    }
+    return output.toByteArray()
+}
+
+private fun extractHtmlText(html:String):String = html
+    .replace(Regex("(?is)<!--.*?-->")," ")
+    .replace(Regex("(?is)<(script|style|noscript|svg|iframe|object)[^>]*>.*?</\\1>")," ")
+    .replace(Regex("(?i)<(br|/p|/div|/li|/h[1-6]|/tr)[^>]*>"),"\n")
+    .replace(Regex("<[^>]+>")," ")
+    .replace("&nbsp;"," ").replace("&amp;","&").replace("&quot;","\"")
+    .replace("&#39;","'").replace("&lt;","<").replace("&gt;",">")
+    .replace(Regex("\\s+")," ").trim()
+
+private class BoundedStringWriter(private val limit:Int):Writer() {
+    private val buffer=StringBuilder()
+    override fun write(chars:CharArray,offset:Int,length:Int) {
+        require(buffer.length+length<=limit) { "Tekst wyodrębniony z PDF przekracza limit 250 000 znaków." }
+        buffer.append(chars,offset,length)
+    }
+    override fun flush() = Unit
+    override fun close() = Unit
+    fun value():String = buffer.toString()
 }

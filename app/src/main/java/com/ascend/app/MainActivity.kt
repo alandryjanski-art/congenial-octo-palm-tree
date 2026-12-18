@@ -843,7 +843,7 @@ private fun AscendChatApp() {
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = allowPlannerWrite, onCheckedChange = { allowPlannerWrite = it; repo.permissions.setEnabled("planner_write", it) })
-                        Text("Tworzenie i aktualizacja projektów/zadań")
+                        Text("Zmiany w celach, zadaniach, projektach, nauce i przypomnieniach")
                     }
                     Text(
                         "Klucz jest szyfrowany lokalnie. Nie wpisuj go do repozytorium ani do zwykłej rozmowy.",
@@ -894,21 +894,28 @@ private fun AscendChatApp() {
                         "Zapisane informacje pomagają AI dopasować odpowiedzi. Dodawaj tylko rzeczy, które chcesz zachować.",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    OutlinedTextField(memoryTitle, { memoryTitle = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tytuł wspomnienia") }, singleLine = true)
-                    OutlinedTextField(memoryContent, { memoryContent = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Co AI ma pamiętać?") }, minLines = 2)
+                    OutlinedTextField(memoryTitle, { memoryTitle = it.take(160) }, modifier = Modifier.fillMaxWidth(), label = { Text("Tytuł wspomnienia") }, singleLine = true)
+                    OutlinedTextField(memoryContent, { memoryContent = it.take(5_000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Co AI ma pamiętać?") }, minLines = 2)
                     Button(
                         enabled = memoryTitle.isNotBlank() && memoryContent.isNotBlank(),
                         onClick = {
                             scope.launch(Dispatchers.IO) {
-                                val currentId = editingMemoryId
-                                if (currentId == null) repo.memory.add(memoryTitle, memoryContent)
-                                else repo.memory.update(currentId, memoryTitle, memoryContent)
-                                val updated = repo.memory.all()
-                                withContext(Dispatchers.Main) {
-                                    memories = updated
-                                    memoryTitle = ""
-                                    memoryContent = ""
-                                    editingMemoryId = null
+                                try {
+                                    val currentId = editingMemoryId
+                                    if (currentId == null) repo.memory.add(memoryTitle, memoryContent)
+                                    else repo.memory.update(currentId, memoryTitle, memoryContent)
+                                    val updated = repo.memory.all()
+                                    withContext(Dispatchers.Main) {
+                                        memories = updated
+                                        memoryTitle = ""
+                                        memoryContent = ""
+                                        editingMemoryId = null
+                                        status = "Zapisano zmianę w pamięci."
+                                    }
+                                } catch (e: Exception) {
+                                    withContext(Dispatchers.Main) {
+                                        status = e.message ?: "Nie udało się zapisać pamięci."
+                                    }
                                 }
                             }
                         },

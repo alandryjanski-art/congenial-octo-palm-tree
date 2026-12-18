@@ -1,25 +1,66 @@
 package com.ascend.app.core
 
+import java.text.Normalizer
 import java.util.Locale
 
 enum class MemoryCategory { GOAL, PREFERENCE, PROJECT, DECISION, PROGRESS, FACT, TEMPORARY }
 data class MemoryAssessment(val category: MemoryCategory, val confidence: Double, val requiresConfirmation: Boolean, val reason: String)
 object MemoryIntelligence {
-    private val sensitive = listOf("hasło", "password", "api key", "apikey", "adres zamieszkania", "pesel", "numer karty", "konto bankowe")
+    private val sensitiveTerms = listOf(
+        "haslo", "password", "api key", "api_key", "apikey", "klucz api",
+        "token dostepowy", "access token", "klucz prywatny", "private key",
+        "pesel", "numer karty", "karta platnicza", "konto bankowe",
+        "numer konta", "adres zamieszkania", "adres domowy", "mieszkam przy",
+        "numer telefonu", "telefon kontaktowy", "wyniki badan", "diagnoza",
+        "choroba", "stan zdrowia", "leki", "terapia"
+    )
+    private val emailPattern = Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE)
+    private val longNumberPattern = Regex("(?<!\\d)(?:\\d[ -]?){13,19}(?!\\d)")
+    private val pinPattern = Regex("\\bpin\\b", RegexOption.IGNORE_CASE)
+
+    private fun normalize(value: String): String =
+        Normalizer.normalize(value, Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .lowercase(Locale.ROOT)
+
+    fun containsSensitive(title: String, content: String): Boolean {
+        val raw = "$title $content"
+        val text = normalize(raw)
+        return sensitiveTerms.any(text::contains) ||
+            emailPattern.containsMatchIn(raw) ||
+            longNumberPattern.containsMatchIn(raw) ||
+            pinPattern.containsMatchIn(text)
+    }
+
+    fun explicitMemoryRequest(userMessage: String): Boolean {
+        val text = normalize(userMessage)
+        val markers = listOf(
+            "zapamietaj", "zapamietaj to", "pamietaj ze", "pamietaj o tym", "nie zapomnij", "dodaj do pamieci",
+            "zapisz w pamieci", "zapisz to w pamieci", "utrwal w pamieci", "chce zebys pamietal",
+            "zaktualizuj pamiec", "zmien w pamieci", "popraw wspomnienie"
+        )
+        return markers.any(text::contains)
+    }
+
     fun assess(title: String, content: String): MemoryAssessment {
-        val text = "$title $content".lowercase(Locale.ROOT)
-        if (sensitive.any(text::contains)) return MemoryAssessment(MemoryCategory.TEMPORARY, 0.0, true, "Treść może zawierać sekret lub dane prywatne. Nie zapisuj jej automatycznie.")
+        val text = normalize("$title $content")
+        if (containsSensitive(title, content)) return MemoryAssessment(
+            MemoryCategory.TEMPORARY, 0.0, true,
+            "Treść może zawierać sekret, dane kontaktowe lub prywatne informacje. Nie zapisuj jej."
+        )
         val category = when {
-            listOf("moim celem", "mój cel", "chcę osiągnąć", "cel:").any(text::contains) -> MemoryCategory.GOAL
-            listOf("wolę", "preferuję", "lubię", "nie lubię").any(text::contains) -> MemoryCategory.PREFERENCE
-            listOf("projekt", "buduję", "rozwijam").any(text::contains) -> MemoryCategory.PROJECT
-            listOf("zdecydowałem", "decyzja", "ustaliliśmy").any(text::contains) -> MemoryCategory.DECISION
-            listOf("postęp", "ukończyłem", "nauczyłem się").any(text::contains) -> MemoryCategory.PROGRESS
+            listOf("moim celem", "moj cel", "chce osiagnac", "cel:").any(text::contains) -> MemoryCategory.GOAL
+            listOf("wole", "preferuje", "lubie", "nie lubie").any(text::contains) -> MemoryCategory.PREFERENCE
+            listOf("projekt", "buduje", "rozwijam").any(text::contains) -> MemoryCategory.PROJECT
+            listOf("zdecydowalem", "decyzja", "ustalilismy").any(text::contains) -> MemoryCategory.DECISION
+            listOf("postep", "ukonczylem", "nauczylem sie").any(text::contains) -> MemoryCategory.PROGRESS
             listOf("jutro", "dzisiaj", "w tym tygodniu", "tymczasowo").any(text::contains) -> MemoryCategory.TEMPORARY
             else -> MemoryCategory.FACT
         }
-        val explicit = listOf("zapamiętaj", "zapisz", "moim celem", "wolę", "preferuję", "ustaliliśmy").any(text::contains)
-        return MemoryAssessment(category, if (explicit) 0.95 else 0.65, !explicit, if (explicit) "Informacja wygląda na świadomie wskazaną." else "Wymaga potwierdzenia przed trwałym zapisem.")
+        val explicit = explicitMemoryRequest("$title $content") ||
+            listOf("moim celem", "moj cel", "wole", "preferuje", "ustalilismy").any(text::contains)
+        return MemoryAssessment(category, if (explicit) 0.95 else 0.65, !explicit,
+            if (explicit) "Informacja wygląda na świadomie wskazaną." else "Wymaga potwierdzenia przed trwałym zapisem.")
     }
 }
 

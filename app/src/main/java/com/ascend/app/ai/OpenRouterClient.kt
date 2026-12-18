@@ -135,7 +135,11 @@ class OpenRouterClient {
                 return@withContext result
             }
             if (round == 3) throw IllegalStateException("AI osiągnęło limit czterech rund narzędzi. Podziel zadanie na mniejsze kroki.")
-            require(calls.size <= 8) { "Model zwrócił zbyt wiele wywołań narzędzi w jednej rundzie (limit: 8)." }
+            ToolCallBatchValidator.validateIds(calls.values.map { it.optString("id") })
+            require(calls.values.all { call ->
+                val name=call.optJSONObject("function")?.optString("name").orEmpty()
+                name.matches(Regex("[A-Za-z0-9_]{1,80}"))
+            }) { "Model zwrócił wywołanie narzędzia z nieprawidłową nazwą." }
             val toolCalls = JSONArray()
             calls.values.forEach(toolCalls::put)
             history.put(JSONObject().put("role", "assistant")
@@ -147,8 +151,7 @@ class OpenRouterClient {
                 val name = function.optString("name")
                 val rawArguments = function.optString("arguments", "{}")
                 val result = try {
-                    require(id.isNotBlank()) { "Wywołanie narzędzia nie zawiera identyfikatora." }
-                    require(name.isNotBlank() && name.length <= 80) { "Wywołanie narzędzia zawiera nieprawidłową nazwę." }
+                    require(name.matches(Regex("[A-Za-z0-9_]{1,80}"))) { "Wywołanie narzędzia zawiera nieprawidłową nazwę." }
                     require(rawArguments.length <= 16_000) { "Argumenty narzędzia przekraczają limit 16 KB." }
                     val args = JSONObject(rawArguments)
                     executeTool(name, args)
@@ -200,5 +203,18 @@ class OpenRouterClient {
             else -> "Żądanie AI nie powiodło się (HTTP $code)."
         }
         return IllegalStateException(if (providerMessage.isBlank()) friendly else "$friendly Szczegóły: $providerMessage")
+    }
+}
+
+
+/** Rejects malformed or duplicate provider IDs before any tool result is sent back. */
+object ToolCallBatchValidator {
+    fun validateIds(ids:List<String>,maxCalls:Int=8) {
+        require(maxCalls in 1..32) { "Nieprawidłowy limit wywołań narzędzi." }
+        require(ids.size<=maxCalls) { "Model zwrócił zbyt wiele wywołań narzędzi w jednej rundzie (limit: $maxCalls)." }
+        require(ids.size==ids.toSet().size) { "Model zwrócił powielone identyfikatory wywołań narzędzi." }
+        require(ids.all { id -> id.isNotBlank() && id!="null" && id.length<=128 && id.none { it.isWhitespace() } }) {
+            "Model zwrócił wywołanie narzędzia bez prawidłowego identyfikatora."
+        }
     }
 }

@@ -75,7 +75,7 @@ class ToolExecutor(private val context:Context,private val memory:CoreMemoryStor
     private val intelligence = AscendIntelligenceStore(context)
     private val automations = AutomationStore(context)
     fun closeStores() { intelligence.close(); automations.close() }
-    suspend fun execute(name:String,args:JSONObject):String {
+    suspend fun execute(name:String,args:JSONObject,userPrompt:String=""):String {
         val permission=when(name) { "web_search","research_fetch"->"web_search"; "memory_save","memory_update"->"memory_write"; "project_create","project_update","task_create","task_update","task_complete"->"planner_write"; "document_search","document_read","document_create","document_inspect","document_chunks"->"file_access"; "goal_create","goal_update","milestone_add","milestone_complete","study_card_add","study_card_grade","checkpoint_save","source_save"->"planner_write"; "automation_create","automation_toggle","study_card_review"->"planner_write"; else->null }
         if(permission!=null&&!permissions.enabled(permission)) return "To narzędzie jest wyłączone w ustawieniach ASCEND."
         return when(name) {
@@ -84,8 +84,21 @@ class ToolExecutor(private val context:Context,private val memory:CoreMemoryStor
             "web_search"->searchWeb(args.optString("query"),args.optInt("max_results",5))
             "research_fetch"->ResearchEngine.fetch(args.optString("url"))
             "memory_search"->memory.relevant(args.optString("query"),8).let { list -> if(list.isEmpty()) "Nie znaleziono pasujących wspomnień." else list.joinToString("\n") { "[${it.id}] ${it.title}: ${it.content}" } }
-            "memory_save"->"Zapisano w lokalnej pamięci pod ID "+memory.add(args.optString("title"),args.optString("content"))
-            "memory_update"->{ val id=args.optLong("memory_id"); if(memory.update(id,args.optString("title"),args.optString("content"))>0) "Zaktualizowano wspomnienie #"+id+"." else "Nie znaleziono wspomnienia." }
+            "memory_save"->{
+                val title=args.optString("title").trim()
+                val content=args.optString("content").trim()
+                require(MemoryIntelligence.explicitMemoryRequest(userPrompt)) { "Nie zapisano informacji: w tej wiadomości nie ma wyraźnej prośby o zapamiętanie." }
+                require(!MemoryIntelligence.containsSensitive(title,content)) { "Nie zapisano informacji, ponieważ może zawierać sekret lub prywatne dane." }
+                "Zapisano w lokalnej pamięci pod ID "+memory.add(title,content)
+            }
+            "memory_update"->{
+                val id=args.optLong("memory_id")
+                val title=args.optString("title").trim()
+                val content=args.optString("content").trim()
+                require(MemoryIntelligence.explicitMemoryRequest(userPrompt)) { "Nie zaktualizowano pamięci: potrzebna jest wyraźna prośba użytkownika." }
+                require(!MemoryIntelligence.containsSensitive(title,content)) { "Nie zapisano zmian, ponieważ mogą zawierać sekret lub prywatne dane." }
+                if(memory.update(id,title,content)>0) "Zaktualizowano wspomnienie #"+id+"." else "Nie znaleziono wspomnienia."
+            }
             "project_create"->"Utworzono projekt ID "+workspace.createProject(args.optString("title"),args.optString("description"))
             "project_list"->workspace.projects().let { list -> if(list.isEmpty()) "Nie ma jeszcze projektów." else list.joinToString("\n") { "#${it.id} ${it.title} [${it.status}] - ${it.description}" } }
             "project_update"->{ val id=args.optLong("project_id"); val n=workspace.updateProject(id,args.optStringOrNull("title"),args.optStringOrNull("description"),args.optStringOrNull("status")); if(n>0) "Zaktualizowano projekt #$id." else "Nie znaleziono projektu #$id." }
@@ -132,7 +145,22 @@ class ToolExecutor(private val context:Context,private val memory:CoreMemoryStor
         connection.connectTimeout=12000; connection.readTimeout=15000
         connection.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
         return try {
-            val html=connection.inputStream.bufferedReader().use { it.readText().take(1500000) }
+            val responseCode=connection.responseCode
+            require(responseCode in 200..299) { "Wyszukiwarka zwróciła HTTP $responseCode." }
+            val html=connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                val output=StringBuilder()
+                val buffer=CharArray(8192)
+                var total=0
+                while(true) {
+                    val count=reader.read(buffer)
+                    if(count<0) break
+                    if(count==0) continue
+                    total+=count
+                    require(total<=750_000) { "Odpowiedź wyszukiwarki przekracza limit 750 KB." }
+                    output.append(buffer,0,count)
+                }
+                output.toString()
+            }
             val links=Regex("""<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
             val snippets=Regex("""class="result__snippet"[^>]*>(.*?)</(?:a|div)>""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL)).findAll(html).map { cleanHtml(it.groupValues[1]) }.toList()
             val results=links.findAll(html).take(limit.coerceIn(1,6)).mapIndexed { index,m ->

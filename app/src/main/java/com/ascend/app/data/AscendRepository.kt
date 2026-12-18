@@ -48,7 +48,7 @@ class AscendRepository(context:Context) {
             key,selectedModel,listOf("system" to customPrompt.take(16_000))+history,ToolCatalog.definitions,
             temperature=preferences.temperature(),
             maxTokens=preferences.responseTokens(),
-            executeTool={ name,args -> toolExecutor.execute(name,args) },
+            executeTool={ name,args -> toolExecutor.execute(name,args,message) },
             onDelta={ delta -> withContext(Dispatchers.Main.immediate) { onDelta(delta) } }
         )
     }

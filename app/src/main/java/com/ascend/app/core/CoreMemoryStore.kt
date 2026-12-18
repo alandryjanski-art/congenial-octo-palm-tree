@@ -15,6 +15,8 @@ class CoreMemoryStore(context: Context) : SQLiteOpenHelper(context, "ascend_memo
 
     fun add(title: String, content: String): Long {
         require(title.isNotBlank() && content.isNotBlank()) { "Tytuł i treść pamięci są wymagane." }
+        require(title.length <= 160 && content.length <= 5_000) { "Wpis pamięci może mieć maksymalnie 160 znaków tytułu i 5000 znaków treści." }
+        require(!MemoryIntelligence.containsSensitive(title,content)) { "Pamięć nie zapisuje sekretów, danych kontaktowych ani prywatnych informacji." }
         return writableDatabase.insertOrThrow("memories", null, ContentValues().apply {
             put("title", title.trim()); put("content", content.trim()); put("created_at", System.currentTimeMillis())
         })
@@ -37,6 +39,8 @@ class CoreMemoryStore(context: Context) : SQLiteOpenHelper(context, "ascend_memo
 
     fun update(id: Long, title: String, content: String): Int {
         require(title.isNotBlank() && content.isNotBlank()) { "Tytuł i treść pamięci są wymagane." }
+        require(title.length <= 160 && content.length <= 5_000) { "Wpis pamięci może mieć maksymalnie 160 znaków tytułu i 5000 znaków treści." }
+        require(!MemoryIntelligence.containsSensitive(title,content)) { "Pamięć nie zapisuje sekretów, danych kontaktowych ani prywatnych informacji." }
         return writableDatabase.update("memories", ContentValues().apply { put("title",title.trim()); put("content",content.trim()) }, "id=?", arrayOf(id.toString()))
     }
 

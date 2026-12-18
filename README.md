@@ -1,4 +1,4 @@
-# ASCEND AI 38.0
+# ASCEND AI 38.1.0
 
 Android personal AI assistant built around a single chat. All AI capabilities are available through natural language and tool calling in the conversation; a compact chat menu provides only device-level utilities such as settings, file picking and portable backup.
 
@@ -132,16 +132,20 @@ Enter an OpenRouter API key and a model that supports OpenAI-compatible function
 - Settings, profile, memory, file selection and portable backup remain available as lightweight dialogs or Android system pickers, not separate app sections.
 
 ## 38.0 Runtime hardening
-- OpenRouter tool-call execution rejects missing IDs, invalid function names, malformed JSON arguments and argument payloads larger than 16 KB.
-- Tool-call batches are capped at eight calls per round to bound model-generated work and local resource use.
-- GitHub Actions validates debug compilation, JVM unit tests and Android lint; physical-device checks remain a separate release requirement.
+- OpenRouter tool-call execution bounds the number of calls per round and validates identifiers, function names and JSON argument size.
+- Tool execution is limited to four rounds and eight calls per round; malformed or duplicate provider call IDs are rejected before results are sent back.
+- API keys are encrypted locally with Android Keystore and malformed stored values are handled without crashing the settings flow.
 
-## Remaining validation
-- Run GitHub Actions compilation, unit tests and Android lint on this exact commit.
-- Verify export/import on a physical Android device, including a clean install and migration from version 31.
-- Verify reminders with notification permission denied, battery restrictions and after device reboot.
-- Validate a large document/database backup close to the archive size limit.
-- Test restoring onto a second device using the backup password; the API key must be entered again.
+## 38.1 Stability and regression coverage
+- Memory writes made by the AI require an explicit memory request in the user's message. API keys, credentials, contact details, payment-card-like numbers and health-related private information are rejected by the memory store.
+- Imported PDF and DOCX text extraction has bounded output, page, entry and expanded-archive limits. HTML imports strip active and non-content elements before indexing.
+- Research fetches validate HTTPS destinations and redirect targets, reject non-standard ports and private/local address resolutions, and keep response sizes bounded.
+- Local project/task updates reject blank names and empty updates. Search responses are read under a fixed size limit.
+- Added regression tests for memory intent/sensitive-data detection, tool-call batch validation and document chunking.
+- CI compiles debug and release APK variants, runs JVM unit tests, runs Android lint and uploads generated APKs.
+
+## Validation status
+The automated checks above are run by GitHub Actions on each pushed commit. They do not prove installation, backup/restore, notification behavior, battery-policy behavior, or model-provider compatibility on a physical phone. Those device checks remain a separate final release step.
 
 
 Backup files can be restored by ASCEND 36.0 or a newer compatible version. Restoring replaces app data, so export a fresh backup before importing an older snapshot. The OpenRouter API key is intentionally not transferred and must be entered again on a new installation.

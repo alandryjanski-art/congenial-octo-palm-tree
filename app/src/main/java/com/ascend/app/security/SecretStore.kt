@@ -24,17 +24,22 @@ class SecretStore(context: Context) {
     }
 
     fun saveApiKey(value: String) {
-        if (value.isBlank()) { prefs.edit().remove("api_key").apply(); return }
+        val clean = value.trim()
+        if (clean.isBlank()) { prefs.edit().remove("api_key").apply(); return }
+        val bytes = clean.toByteArray(Charsets.UTF_8)
+        require(bytes.size <= 512) { "Klucz API jest nieprawidłowo długi." }
         val cipher = Cipher.getInstance(transformation).apply { init(Cipher.ENCRYPT_MODE, key()) }
-        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val encrypted = cipher.doFinal(bytes)
         prefs.edit().putString("api_key", Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)).apply()
     }
 
     fun apiKey(): String? = runCatching {
-        val packed = Base64.decode(prefs.getString("api_key", null), Base64.NO_WRAP)
+        val encoded = prefs.getString("api_key", null) ?: return@runCatching null
+        val packed = Base64.decode(encoded, Base64.NO_WRAP)
+        require(packed.size in 29..540) { "Zapisany klucz API jest uszkodzony." }
         val iv = packed.copyOfRange(0, 12)
         val data = packed.copyOfRange(12, packed.size)
         val cipher = Cipher.getInstance(transformation).apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv)) }
-        String(cipher.doFinal(data), Charsets.UTF_8)
+        String(cipher.doFinal(data), Charsets.UTF_8).trim().takeIf { it.isNotBlank() }
     }.getOrNull()
 }

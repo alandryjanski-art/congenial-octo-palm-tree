@@ -10,9 +10,7 @@ object ResearchEngine {
     fun fetch(rawUrl:String):String {
         require(rawUrl.length<=2048) { "Adres jest za długi." }
         val uri=URI(rawUrl.trim())
-        require(uri.scheme.equals("https",true) && uri.userInfo==null) { "Obsługiwane są wyłącznie adresy HTTPS bez danych logowania." }
-        val host=uri.host ?: throw IllegalArgumentException("Nieprawidłowy host.")
-        validateHost(host)
+        validateUri(uri)
         var current=uri.toURL()
         var active:HttpURLConnection?=null
         try {
@@ -20,6 +18,7 @@ object ResearchEngine {
                 val c=current.openConnection() as HttpURLConnection
                 active=c
                 c.instanceFollowRedirects=false
+                c.useCaches=false
                 c.connectTimeout=10000
                 c.readTimeout=12000
                 c.setRequestProperty("User-Agent","ASCENDResearch/25.0")
@@ -29,8 +28,7 @@ object ResearchEngine {
                     require(hop<3) { "Zbyt wiele przekierowań." }
                     val location=c.getHeaderField("Location") ?: throw IllegalArgumentException("Przekierowanie bez adresu.")
                     val next=URI(current.toString()).resolve(location)
-                    require(next.scheme.equals("https",true) && next.host!=null) { "Przekierowanie poza HTTPS zablokowane." }
-                    validateHost(next.host)
+                    validateUri(next)
                     c.disconnect()
                     active=null
                     current=next.toURL()
@@ -61,10 +59,30 @@ object ResearchEngine {
         } finally { active?.disconnect() }
     }
 
+    private fun validateUri(uri:URI) {
+        require(uri.scheme.equals("https",true) && uri.userInfo==null) {
+            "Obsługiwane są wyłącznie adresy HTTPS bez danych logowania."
+        }
+        require(uri.port==-1 || uri.port==443) { "Research obsługuje wyłącznie standardowy port HTTPS." }
+        val host=uri.host ?: throw IllegalArgumentException("Nieprawidłowy host.")
+        validateHost(host)
+    }
+
     private fun validateHost(host:String) {
-        require(!host.equals("localhost",true) && !host.endsWith(".local",true) && !host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}"""))) { "Adres lokalny lub IP nie jest dozwolony." }
-        val addresses=InetAddress.getAllByName(host)
-        require(addresses.isNotEmpty() && addresses.none { it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress || it.isMulticastAddress }) { "Adres wskazuje na sieć prywatną." }
+        val clean=host.removePrefix("[").removeSuffix("]")
+        require(
+            !clean.equals("localhost",true) &&
+            !clean.endsWith(".local",true) &&
+            !clean.endsWith(".localhost",true) &&
+            !clean.endsWith(".internal",true) &&
+            !clean.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")) &&
+            !clean.contains(":")
+        ) { "Adres lokalny lub dosłowny adres IP nie jest dozwolony." }
+        val addresses=InetAddress.getAllByName(clean)
+        require(addresses.isNotEmpty() && addresses.none {
+            it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress ||
+                it.isSiteLocalAddress || it.isMulticastAddress
+        }) { "Adres wskazuje na sieć prywatną." }
     }
 
     private fun plainText(html:String):String = html
