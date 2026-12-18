@@ -10,8 +10,8 @@ android {
         applicationId = "com.ascend.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 39
-        versionName = "38.1.0"
+        versionCode = 40
+        versionName = "3.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true; buildConfig = true }

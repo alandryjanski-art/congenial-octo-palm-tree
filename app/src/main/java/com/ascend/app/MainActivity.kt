@@ -109,6 +109,8 @@ private fun AscendChatApp() {
     var researchModel by remember { mutableStateOf(preferences.agentModel("RESEARCH")) }
     var analysisModel by remember { mutableStateOf(preferences.agentModel("ANALYSIS")) }
     var apiKeyInput by remember { mutableStateOf("") }
+    var providerKeys by remember { mutableStateOf(mapOf("openai" to "", "groq" to "", "together" to "", "mistral" to "", "deepseek" to "", "fireworks" to "")) }
+    var providerEnabled by remember { mutableStateOf(repo.providerSettings.configs().associate { it.id to it.enabled }) }
     var memoryTitle by remember { mutableStateOf("") }
     var memoryContent by remember { mutableStateOf("") }
     var editingMemoryId by remember { mutableStateOf<Long?>(null) }
@@ -773,6 +775,26 @@ private fun AscendChatApp() {
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation()
                     )
+                    Text("Dodatkowi dostawcy AI", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("Włącz dostawcę i wpisz jego własny klucz. Każdy klucz jest szyfrowany osobno. Przy kilku aktywnych dostawcach ASCEND może przełączyć się na kolejny, ale obsługa narzędzi działa obecnie w trybie OpenRouter.", style = MaterialTheme.typography.bodySmall)
+                    repo.providerSettings.configs().filter { it.id != "openrouter" }.forEach { provider ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = providerEnabled[provider.id] == true, onCheckedChange = { enabled ->
+                                providerEnabled = providerEnabled + (provider.id to enabled)
+                            })
+                            Text(provider.displayName, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.weight(1f))
+                            Text(if (repo.secrets.hasProviderKey(provider.id)) "Klucz zapisany" else "Brak klucza", style = MaterialTheme.typography.labelSmall)
+                        }
+                        OutlinedTextField(
+                            value = providerKeys[provider.id].orEmpty(),
+                            onValueChange = { value -> providerKeys = providerKeys + (provider.id to value.take(512)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Klucz " + provider.displayName) },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation()
+                        )
+                    }
                     OutlinedTextField(
                         value = model,
                         onValueChange = { model = it },
@@ -856,6 +878,12 @@ private fun AscendChatApp() {
                 TextButton(onClick = {
                     runCatching {
                         if (apiKeyInput.isNotBlank()) repo.secrets.saveApiKey(apiKeyInput.trim())
+                        providerKeys.forEach { (providerId, key) ->
+                            if (key.isNotBlank()) repo.secrets.saveProviderKey(providerId, key.trim())
+                        }
+                        repo.providerSettings.configs().filter { it.id != "openrouter" }.forEach { config ->
+                            repo.providerSettings.save(config.copy(enabled = providerEnabled[config.id] == true))
+                        }
                         preferences.saveModel(model)
                         preferences.saveHistoryMessages(historyMessages.toInt())
                         preferences.saveHistoryCharacters(historyCharacters.toInt())
