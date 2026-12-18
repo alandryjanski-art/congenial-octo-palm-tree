@@ -5,13 +5,13 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-enum class MemoryCategory { PROFILE, PREFERENCE, GOAL, PROJECT, LEARNING, WORKFLOW, FACT, GENERAL }
-data class MemoryEntry(val id:Long,val title:String,val content:String,val createdAt:Long,val category:MemoryCategory=MemoryCategory.GENERAL)
+
+data class MemoryEntry(val id:Long,val title:String,val content:String,val createdAt:Long,val category:MemoryCategory=MemoryCategory.FACT)
 
 /** User-controlled persistent memory with categories, retrieval, edit, export and deletion. */
 class CoreMemoryStore(context:Context):SQLiteOpenHelper(context,"ascend_memory.db",null,2) {
     override fun onCreate(db:SQLiteDatabase) {
-        db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,content TEXT NOT NULL,created_at INTEGER NOT NULL,category TEXT NOT NULL DEFAULT 'GENERAL')")
+        db.execSQL("CREATE TABLE memories(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,content TEXT NOT NULL,created_at INTEGER NOT NULL,category TEXT NOT NULL DEFAULT 'FACT')")
         db.execSQL("CREATE INDEX idx_memory_category_created ON memories(category,created_at)")
     }
     override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int) {
@@ -20,7 +20,7 @@ class CoreMemoryStore(context:Context):SQLiteOpenHelper(context,"ascend_memory.d
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_memory_category_created ON memories(category,created_at)")
         }
     }
-    fun add(title:String,content:String):Long=add(MemoryCategory.GENERAL,title,content)
+    fun add(title:String,content:String):Long=add(MemoryCategory.FACT,title,content)
     fun add(category:MemoryCategory,title:String,content:String):Long {
         validate(title,content)
         return writableDatabase.insertOrThrow("memories",null,ContentValues().apply {
