@@ -9,12 +9,14 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
 
-/** Per-provider credentials encrypted with Android Keystore. Secrets are never stored as plaintext. */
+/** Per-provider credentials encrypted with Android Keystore. Preserves legacy OpenRouter key storage. */
 class SecretStore(context:Context) {
     private val prefs=context.getSharedPreferences("secure_settings",Context.MODE_PRIVATE)
-    private val alias="ascend_provider_credentials"
     private val transformation="AES/GCM/NoPadding"
-    private fun key():java.security.Key {
+    private fun alias(provider:String)=if(provider=="openrouter") "ascend_openrouter_key" else "ascend_provider_"+provider
+    private fun storageKey(provider:String)=if(provider=="openrouter") "api_key" else "provider_key_"+provider
+    private fun key(provider:String):java.security.Key {
+        val alias=alias(provider)
         val store=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         store.getKey(alias,null)?.let { return it }
         val generator=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore")
@@ -22,23 +24,24 @@ class SecretStore(context:Context) {
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setRandomizedEncryptionRequired(true).build())
         return generator.generateKey()
     }
-    private fun storageKey(provider:String):String {
+    private fun validateProvider(provider:String):String {
         val id=provider.lowercase()
         require(id.matches(Regex("[a-z0-9_-]{2,40}"))) { "Nieprawidłowy identyfikator dostawcy." }
-        return "provider_key_"+id
+        return id
     }
     fun saveProviderKey(provider:String,value:String) {
-        val clean=value.trim();val name=storageKey(provider)
+        val id=validateProvider(provider);val clean=value.trim();val name=storageKey(id)
         if(clean.isBlank()) { prefs.edit().remove(name).apply();return }
         val bytes=clean.toByteArray(Charsets.UTF_8);require(bytes.size<=512) { "Klucz API jest nieprawidłowo długi." }
-        val cipher=Cipher.getInstance(transformation).apply { init(Cipher.ENCRYPT_MODE,key()) }
+        val cipher=Cipher.getInstance(transformation).apply { init(Cipher.ENCRYPT_MODE,key(id)) }
         prefs.edit().putString(name,Base64.encodeToString(cipher.iv+cipher.doFinal(bytes),Base64.NO_WRAP)).apply()
     }
     fun providerKey(provider:String):String?=runCatching {
-        val encoded=prefs.getString(storageKey(provider),null) ?: return@runCatching null
+        val id=validateProvider(provider)
+        val encoded=prefs.getString(storageKey(id),null) ?: return@runCatching null
         val packed=Base64.decode(encoded,Base64.NO_WRAP);require(packed.size in 29..540)
         val iv=packed.copyOfRange(0,12);val data=packed.copyOfRange(12,packed.size)
-        val cipher=Cipher.getInstance(transformation).apply { init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,iv)) }
+        val cipher=Cipher.getInstance(transformation).apply { init(Cipher.DECRYPT_MODE,key(id),GCMParameterSpec(128,iv)) }
         String(cipher.doFinal(data),Charsets.UTF_8).trim().takeIf { it.isNotBlank() }
     }.getOrNull()
     fun hasProviderKey(provider:String)=providerKey(provider)!=null
