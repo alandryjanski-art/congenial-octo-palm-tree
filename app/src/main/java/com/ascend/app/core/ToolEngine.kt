@@ -1,6 +1,7 @@
 package com.ascend.app.core
 import android.content.Context
 import com.ascend.app.data.WorkspaceStore
+import com.ascend.app.data.AscendIntelligenceStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -34,13 +35,24 @@ object ToolCatalog {
         {"type":"function","function":{"name":"document_search","description":"Wyszukuje w dokumentach zaimportowanych przez użytkownika.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
         {"type":"function","function":{"name":"document_read","description":"Odczytuje wskazany dokument z lokalnej biblioteki.","parameters":{"type":"object","properties":{"document_id":{"type":"integer"}},"required":["document_id"]}}},
         {"type":"function","function":{"name":"document_create","description":"Tworzy dokument lub notatkę w lokalnej bibliotece ASCEND. Zapisuj tylko na prośbę użytkownika.","parameters":{"type":"object","properties":{"name":{"type":"string"},"content":{"type":"string"},"mime_type":{"type":"string"}},"required":["name","content"]}}}
+        ,{"type":"function","function":{"name":"goal_create","description":"Zapisuje cel lokalnie.","parameters":{"type":"object","properties":{"title":{"type":"string"},"description":{"type":"string"}},"required":["title"]}}},
+        {"type":"function","function":{"name":"goal_list","description":"Pokazuje cele.","parameters":{"type":"object","properties":{},"required":[]}}},
+        {"type":"function","function":{"name":"goal_plan","description":"Rozbija cel na pięć etapów.","parameters":{"type":"object","properties":{"goal":{"type":"string"}},"required":["goal"]}}},
+        {"type":"function","function":{"name":"milestone_add","description":"Dodaje kamień milowy do celu.","parameters":{"type":"object","properties":{"goal_id":{"type":"integer"},"title":{"type":"string"}},"required":["goal_id","title"]}}},
+        {"type":"function","function":{"name":"study_card_add","description":"Zapisuje fiszkę.","parameters":{"type":"object","properties":{"deck":{"type":"string"},"question":{"type":"string"},"answer":{"type":"string"}},"required":["deck","question","answer"]}}},
+        {"type":"function","function":{"name":"study_cards_list","description":"Pokazuje fiszki z talii.","parameters":{"type":"object","properties":{"deck":{"type":"string"}},"required":["deck"]}}},
+        {"type":"function","function":{"name":"study_card_grade","description":"Ocenia powtórzenie fiszki.","parameters":{"type":"object","properties":{"card_id":{"type":"integer"},"correct":{"type":"boolean"}},"required":["card_id","correct"]}}},
+        {"type":"function","function":{"name":"checkpoint_save","description":"Zapisuje punkt kontrolny projektu.","parameters":{"type":"object","properties":{"project":{"type":"string"},"summary":{"type":"string"}},"required":["project","summary"]}}},
+        {"type":"function","function":{"name":"source_save","description":"Zapisuje źródło HTTPS.","parameters":{"type":"object","properties":{"title":{"type":"string"},"url":{"type":"string"},"note":{"type":"string"}},"required":["title","url"]}}},
+        {"type":"function","function":{"name":"dashboard_summary","description":"Podsumowuje cele, zadania, projekty, pamięć, dokumenty i naukę.","parameters":{"type":"object","properties":{},"required":[]}}}
         ]
         """.trimIndent()
     )
 }
 class ToolExecutor(private val context:Context,private val memory:CoreMemoryStore,private val workspace:WorkspaceStore,private val permissions:ToolPermissionsStore) {
+    private val intelligence = AscendIntelligenceStore(context)
     suspend fun execute(name:String,args:JSONObject):String {
-        val permission=when(name) { "web_search"->"web_search"; "memory_save","memory_update"->"memory_write"; "project_create","project_update","task_create","task_update","task_complete"->"planner_write"; "document_search","document_read","document_create"->"file_access"; else->null }
+        val permission=when(name) { "web_search"->"web_search"; "memory_save","memory_update"->"memory_write"; "project_create","project_update","task_create","task_update","task_complete"->"planner_write"; "document_search","document_read","document_create"->"file_access"; "goal_create","milestone_add","study_card_add","study_card_grade","checkpoint_save","source_save"->"planner_write"; else->null }
         if(permission!=null&&!permissions.enabled(permission)) return "To narzędzie jest wyłączone w ustawieniach ASCEND."
         return when(name) {
             "calculator"->"Wynik: "+ExpressionCalculator.evaluate(args.optString("expression"))
@@ -59,6 +71,16 @@ class ToolExecutor(private val context:Context,private val memory:CoreMemoryStor
             "document_search"->workspace.relevantDocuments(args.optString("query")).let { list -> if(list.isEmpty()) "Nie znaleziono dokumentów." else list.joinToString("\n") { "Dokument #${it.id}: ${it.name}\n${it.content.take(700)}" } }
             "document_read"->workspace.documents().firstOrNull { it.id==args.optLong("document_id") }?.let { "Dokument: ${it.name}\n${it.content.take(18000)}" } ?: "Nie znaleziono dokumentu."
             "document_create"->"Utworzono dokument #"+workspace.addDocument(args.optString("name"),args.optString("mime_type","text/markdown"),args.optString("content"))+"."
+            "goal_create"->"Zapisano cel #"+intelligence.createGoal(args.optString("title"),args.optString("description"))+"."
+            "goal_list"->intelligence.goals().let { list -> if(list.isEmpty()) "Brak celów." else list.joinToString("\n") { g -> "#"+g.id+" "+g.title+" ["+g.status+"]" } }
+            "goal_plan"->GoalPlanner.breakdown(args.optString("goal")).joinToString("\n") { it.order.toString()+". "+it.title+": "+it.outcome }
+            "milestone_add"->"Dodano kamień milowy #"+intelligence.addMilestone(args.optLong("goal_id"),args.optString("title"))+"."
+            "study_card_add"->"Zapisano fiszkę #"+intelligence.addCard(args.optString("deck"),args.optString("question"),args.optString("answer"))+"."
+            "study_cards_list"->intelligence.cards(args.optString("deck")).let { list -> if(list.isEmpty()) "Talia jest pusta." else list.joinToString("\n") { c -> "#"+c.id+" P: "+c.question+" | O: "+c.answer+" | seria: "+c.streak } }
+            "study_card_grade"->{ val n=intelligence.gradeCard(args.optLong("card_id"),args.optBoolean("correct")); if(n<0) "Nie znaleziono fiszki." else "Zapisano wynik. Seria: "+n }
+            "checkpoint_save"->"Zapisano punkt kontrolny #"+intelligence.checkpoint(args.optString("project"),args.optString("summary"))+"."
+            "source_save"->"Zapisano źródło #"+intelligence.saveSource(args.optString("title"),args.optString("url"),args.optString("note"))+"."
+            "dashboard_summary"->intelligence.dashboard(workspace,memory.all().size)
             else->"Nieznane narzędzie. Żadne działanie nie zostało wykonane."
         }
     }

@@ -13,7 +13,11 @@ object AgentRouter {
                 AgentDecision(AgentKind.PLANNING,"Wykryto planowanie","Jesteś planistą. Sprawdź istniejące zadania, twórz realistyczne kroki i zapisuj zadania na wyraźną prośbę.")
             listOf("źródła","research","zbadaj","wyszukaj","w internecie","aktualne informacje","co nowego").any(text::contains) ->
                 AgentDecision(AgentKind.RESEARCH,"Wykryto research","Jesteś analitykiem researchu. Wyszukuj aktualne źródła, podawaj URL-e i oddzielaj fakty od interpretacji.")
-            listOf("projekt","etap","kamień milowy","postęp").any(text::contains) ->
+            listOf("fiszka","fiszki","przepytaj","powtórka","nauka","naucz").any(text::contains) ->
+                AgentDecision(AgentKind.LEARNING,"Wykryto aktywną naukę","Jesteś trenerem nauki. Twórz pytania, fiszki i sprawdzaj rozumienie.")
+            listOf("cel","kamień milowy","checkpoint","punkt kontrolny","pulpit","dashboard").any(text::contains) ->
+                AgentDecision(AgentKind.PLANNING,"Wykryto zarządzanie celami","Jesteś planistą. Rozbij cele na etapy i kontroluj rzeczywisty postęp.")
+            listOf("projekt","etap","postęp").any(text::contains) ->
                 AgentDecision(AgentKind.PROJECTS,"Wykryto zarządzanie projektem","Jesteś kierownikiem projektów. Sprawdź projekty, aktualizuj je i rozbijaj pracę na mierzalne rezultaty.")
             listOf("porównaj","przeanalizuj","argumenty","opłaca się","oceń pomysł").any(text::contains) ->
                 AgentDecision(AgentKind.ANALYSIS,"Wykryto analizę","Jesteś analitykiem. Porównuj warianty, założenia, ryzyka i dowody.")
