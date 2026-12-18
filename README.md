@@ -1,4 +1,4 @@
-# ASCEND AI 20.0
+# ASCEND AI 21.0
 
 Android personal AI workspace built around one main chat, local profile and memory, OpenRouter function calling, project/task management, web research and imported-document intelligence.
 
@@ -12,6 +12,8 @@ Android personal AI workspace built around one main chat, local profile and memo
 - Editable personal profile and user-managed memory.
 - Tool permissions can be changed in app settings.
 - Retry/regenerate, message editing, Polish speech input/output, share and copy.
+- Adjustable context depth and character budget, response token limit and generation temperature.
+- Generation controls are stored locally and applied to OpenRouter requests; defaults remain conservative.
 
 ## Privacy and permissions
 Profile, chat, memory, projects, tasks and imported documents stay in app-private storage. Chat context and any tool results used to answer are sent to the configured OpenRouter model. Web search sends the search query to DuckDuckGo. Imported document content is sent to OpenRouter only when the model uses document tools.
