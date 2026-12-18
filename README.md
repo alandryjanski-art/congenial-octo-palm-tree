@@ -1,4 +1,4 @@
-# ASCEND AI 24.0
+# ASCEND AI 31.0
 
 Android personal AI workspace built around one main chat, local profile and memory, OpenRouter function calling, project/task management, web research and imported-document intelligence.
 
@@ -64,3 +64,38 @@ Enter an OpenRouter API key and a model that supports OpenAI-compatible function
 - Each stage can use separately configured PLANNING, RESEARCH and ANALYSIS models, falling back to the main model.
 - Triggered for complex, multi-step prompts; each stage has bounded input/output.
 - Specialist stages are read-only analysts. The main assistant remains responsible for permitted tool calls and final response.
+
+
+## 27.0 Local Automations
+- SQLite-backed reminder rules with one-time or daily scheduling through Android WorkManager.
+- Reminders only display local notifications; they cannot send messages, publish content, spend money or perform external actions.
+- Rules can be listed and paused/resumed through permission-gated assistant tools.
+- Android notification settings remain under user control.
+
+## 28.0 Backup Security Primitives
+- Added a versioned AES-GCM backup envelope using a dedicated Android Keystore key.
+- Payload validation, size bounds and authenticated decryption reject malformed or modified archives.
+- The backup primitive deliberately does not include API keys or secrets.
+- Full user-facing export/import and atomic restoration across every database still require integration.
+
+## 29.0 Learning Scheduler
+- Added a deterministic spaced-repetition interval calculator with bounded ease factor and review interval.
+- Failed recall schedules a short retry; successful recall progressively increases intervals.
+- Exposed as an assistant tool for calculating the next review.
+
+## 30.0 Local Diagnostics
+- Added an on-device diagnostics report for Android API level, notification state, local automation count and storage.
+- No telemetry, secret inspection or network upload is performed.
+
+## 31.0 Safety and Reliability Layer
+- New features are permission-gated where they write persistent data.
+- Automation actions are intentionally limited to reminders.
+- Backup encryption uses authenticated AES-GCM and schema/version validation.
+- Learning scheduling and diagnostics are deterministic and locally computed.
+
+## Known integration gaps
+- Backup encryption is implemented as a reusable primitive; a complete SAF export/import screen, full database snapshot, migration preview and atomic restore are not yet integrated.
+- Reminder scheduling is implemented through WorkManager; device-level behavior still needs validation with notifications disabled, battery restrictions and reboot scenarios.
+- LearningScheduler is available to the assistant but existing flashcard records do not yet persist its interval/ease/repetition fields.
+- UI surfaces for automation management, backup management and diagnostics are still minimal; assistant tools expose the current capabilities.
+- GitHub Actions and real-device validation are required before treating this release as production-ready.

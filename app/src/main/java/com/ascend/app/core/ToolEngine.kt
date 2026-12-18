@@ -58,14 +58,21 @@ object ToolCatalog {
         {"type":"function","function":{"name":"source_list","description":"Pokazuje zapisane źródła researchu.","parameters":{"type":"object","properties":{},"required":[]}}},
         {"type":"function","function":{"name":"agent_delegate_plan","description":"Tworzy plan delegowania zadania do ról specjalistycznych.","parameters":{"type":"object","properties":{"task":{"type":"string"},"complexity":{"type":"integer"}},"required":["task","complexity"]}}},
         {"type":"function","function":{"name":"quality_check","description":"Sprawdza podstawowe sygnały jakości odpowiedzi.","parameters":{"type":"object","properties":{"answer":{"type":"string"},"has_sources":{"type":"boolean"}},"required":["answer"]}}}
+
+        ,{"type":"function","function":{"name":"automation_create","description":"Tworzy lokalne przypomnienie. Nie wykonuje działań zewnętrznych. delay_minutes określa czas od teraz, daily ustawia powtarzanie co 24 godziny.","parameters":{"type":"object","properties":{"title":{"type":"string"},"note":{"type":"string"},"delay_minutes":{"type":"integer"},"daily":{"type":"boolean"}},"required":["title","delay_minutes"]}}}
+        ,{"type":"function","function":{"name":"automation_list","description":"Pokazuje lokalne przypomnienia ASCEND.","parameters":{"type":"object","properties":{},"required":[]}}}
+        ,{"type":"function","function":{"name":"automation_toggle","description":"Włącza lub wyłącza przypomnienie o podanym ID.","parameters":{"type":"object","properties":{"rule_id":{"type":"integer"},"enabled":{"type":"boolean"}},"required":["rule_id","enabled"]}}}
+        ,{"type":"function","function":{"name":"diagnostics_local","description":"Pokazuje diagnostykę techniczną wyłącznie lokalnie, bez sekretów i telemetrii.","parameters":{"type":"object","properties":{},"required":[]}}}
+        ,{"type":"function","function":{"name":"learning_next_review","description":"Oblicza termin kolejnej powtórki fiszki na podstawie oceny 0–5.","parameters":{"type":"object","properties":{"quality":{"type":"integer"},"previous_interval":{"type":"integer"},"previous_ease":{"type":"number"},"previous_repetitions":{"type":"integer"}},"required":["quality"]}}}
         ]
         """.trimIndent()
     )
 }
 class ToolExecutor(private val context:Context,private val memory:CoreMemoryStore,private val workspace:WorkspaceStore,private val permissions:ToolPermissionsStore) {
     private val intelligence = AscendIntelligenceStore(context)
+    private val automations = AutomationStore(context)
     suspend fun execute(name:String,args:JSONObject):String {
-        val permission=when(name) { "web_search","research_fetch"->"web_search"; "memory_save","memory_update"->"memory_write"; "project_create","project_update","task_create","task_update","task_complete"->"planner_write"; "document_search","document_read","document_create","document_inspect","document_chunks"->"file_access"; "goal_create","goal_update","milestone_add","milestone_complete","study_card_add","study_card_grade","checkpoint_save","source_save"->"planner_write"; else->null }
+        val permission=when(name) { "web_search","research_fetch"->"web_search"; "memory_save","memory_update"->"memory_write"; "project_create","project_update","task_create","task_update","task_complete"->"planner_write"; "document_search","document_read","document_create","document_inspect","document_chunks"->"file_access"; "goal_create","goal_update","milestone_add","milestone_complete","study_card_add","study_card_grade","checkpoint_save","source_save"->"planner_write"; "automation_create","automation_toggle"->"planner_write"; else->null }
         if(permission!=null&&!permissions.enabled(permission)) return "To narzędzie jest wyłączone w ustawieniach ASCEND."
         return when(name) {
             "calculator"->"Wynik: "+ExpressionCalculator.evaluate(args.optString("expression"))
@@ -103,6 +110,11 @@ class ToolExecutor(private val context:Context,private val memory:CoreMemoryStor
             "source_list"->intelligence.sources().let { list -> if(list.isEmpty()) "Brak zapisanych źródeł." else list.joinToString("\n") { s -> "#"+s.id+" "+s.title+" | "+s.url+" | "+s.note } }
             "agent_delegate_plan"->AgentCoordinator.delegate(args.optString("task"),args.optInt("complexity",5)).joinToString("\n") { it.role+": "+it.objective }
             "quality_check"->ResponseQuality.inspect(args.optString("answer"),args.optBoolean("has_sources")).let { "Ocena heurystyczna: "+it.score+"/100. "+it.warnings.joinToString("; ") }
+            "automation_create"->"Utworzono przypomnienie #"+automations.create(args.optString("title"),args.optString("note"),args.optLong("delay_minutes"),args.optBoolean("daily"))+". Powiadomienia systemowe muszą być włączone."
+            "automation_list"->automations.all().let { rules -> if(rules.isEmpty()) "Brak przypomnień." else rules.joinToString("\n") { r -> "#${r.id} ${r.title} [${if(r.enabled) "aktywne" else "wstrzymane"}] ${if(r.repeatDaily) "codziennie" else "jednorazowo"}; za ${r.delayMinutes} min" } }
+            "automation_toggle"->if(automations.setEnabled(args.optLong("rule_id"),args.optBoolean("enabled"))) "Zmieniono stan przypomnienia." else "Nie znaleziono przypomnienia."
+            "diagnostics_local"->DiagnosticsEngine.inspect(context,automations.all().size)
+            "learning_next_review"->LearningScheduler.grade(if(args.has("previous_interval")) com.ascend.app.core.ReviewSchedule(args.optInt("previous_interval"),System.currentTimeMillis(),args.optDouble("previous_ease",2.5),args.optInt("previous_repetitions")) else null,args.optInt("quality")).let { "Kolejna powtórka za ${it.intervalDays} dni. Powtórki: ${it.repetitions}, współczynnik: ${"%.2f".format(it.ease)}." }
             else->"Nieznane narzędzie. Żadne działanie nie zostało wykonane."
         }
     }
