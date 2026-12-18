@@ -33,6 +33,9 @@ class AscendIntelligenceStore(context: Context) : SQLiteOpenHelper(context, "asc
         require(title.isNotBlank()) { "Nazwa etapu jest wymagana." }
         return writableDatabase.insertOrThrow("milestones",null,ContentValues().apply { put("goal_id",goalId); put("title",title.trim().take(180)); put("status","open") })
     }
+    fun milestones(goalId: Long): List<MilestoneItem> = readableDatabase.rawQuery("SELECT id,goal_id,title,status FROM milestones WHERE goal_id=? ORDER BY id",arrayOf(goalId.toString())).use { c ->
+        buildList { while(c.moveToNext()) add(MilestoneItem(c.getLong(0),c.getLong(1),c.getString(2),c.getString(3))) }
+    }
     fun addCard(deck: String, question: String, answer: String): Long {
         require(deck.isNotBlank() && question.isNotBlank() && answer.isNotBlank()) { "Talia, pytanie i odpowiedź są wymagane." }
         return writableDatabase.insertOrThrow("study_cards",null,ContentValues().apply { put("deck",deck.trim().take(100)); put("question",question.trim().take(500)); put("answer",answer.trim().take(1500)); put("streak",0) })
@@ -50,9 +53,15 @@ class AscendIntelligenceStore(context: Context) : SQLiteOpenHelper(context, "asc
         require(project.isNotBlank() && summary.isNotBlank()) { "Projekt i podsumowanie są wymagane." }
         return writableDatabase.insertOrThrow("checkpoints",null,ContentValues().apply { put("project",project.trim().take(160)); put("summary",summary.trim().take(5000)); put("created_at",System.currentTimeMillis()) })
     }
+    fun checkpoints(project: String): List<CheckpointItem> = readableDatabase.rawQuery("SELECT id,project,summary,created_at FROM checkpoints WHERE project=? ORDER BY created_at DESC",arrayOf(project)).use { c ->
+        buildList { while(c.moveToNext()) add(CheckpointItem(c.getLong(0),c.getString(1),c.getString(2),c.getLong(3))) }
+    }
     fun saveSource(title: String, url: String, note: String = ""): Long {
         require(title.isNotBlank() && url.startsWith("https://")) { "Źródło musi mieć nazwę i bezpieczny adres HTTPS." }
         return writableDatabase.insertOrThrow("research_sources",null,ContentValues().apply { put("title",title.trim().take(240)); put("url",url.trim().take(1200)); put("note",note.trim().take(2000)); put("created_at",System.currentTimeMillis()) })
+    }
+    fun sources(): List<ResearchSourceItem> = readableDatabase.rawQuery("SELECT id,title,url,note FROM research_sources ORDER BY created_at DESC",null).use { c ->
+        buildList { while(c.moveToNext()) add(ResearchSourceItem(c.getLong(0),c.getString(1),c.getString(2),c.getString(3))) }
     }
     fun dashboard(workspace: WorkspaceStore, memoryCount: Int): String {
         val activeGoals = goals().count { it.status == "active" }
