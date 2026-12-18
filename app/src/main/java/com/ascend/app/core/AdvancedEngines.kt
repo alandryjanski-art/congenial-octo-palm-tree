@@ -28,7 +28,7 @@ object FileIntelligence {
         require(terms.isNotEmpty()) { "Podaj konkretne hasło do wyszukania." }
         val matches=chunks(document.content).map { chunk ->
             val text=chunk.text.lowercase()
-            chunk.copy(score=terms.sumOf { term -> if(text.contains(term)) 1 else 0 })
+            chunk.copy(score=terms.count { term -> text.contains(term) })
         }.filter { it.score>0 }.sortedWith(compareByDescending<DocumentChunk>{it.score}.thenBy{it.index}).take(limit.coerceIn(1,8))
         if(matches.isEmpty()) return "Nie znaleziono pasujących fragmentów w dokumencie ${document.name}."
         return matches.joinToString("\n\n") { "DOKUMENT: ${document.name} | FRAGMENT ${it.index} | DOPASOWANIE ${it.score}\n${it.text.take(CHUNK_SIZE)}" }
