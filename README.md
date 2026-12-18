@@ -1,4 +1,4 @@
-# ASCEND AI 31.0
+# ASCEND AI 36.0
 
 Android personal AI workspace built around one main chat, local profile and memory, OpenRouter function calling, project/task management, web research and imported-document intelligence.
 
@@ -73,15 +73,15 @@ Enter an OpenRouter API key and a model that supports OpenAI-compatible function
 - Android notification settings remain under user control.
 
 ## 28.0 Backup Security Primitives
-- Added a versioned AES-GCM backup envelope using a dedicated Android Keystore key.
+- Added a versioned password-portable AES-GCM backup envelope with PBKDF2-HMAC-SHA256 key derivation.
 - Payload validation, size bounds and authenticated decryption reject malformed or modified archives.
 - The backup primitive deliberately does not include API keys or secrets.
-- Full user-facing export/import and atomic restoration across every database still require integration.
+- User-facing SAF export/import is integrated in the Command Center. The archive is password-portable and excludes API keys.
 
 ## 29.0 Learning Scheduler
 - Added a deterministic spaced-repetition interval calculator with bounded ease factor and review interval.
 - Failed recall schedules a short retry; successful recall progressively increases intervals.
-- Exposed as an assistant tool for calculating the next review.
+- Later integrated the schedule fields into persisted flashcards and the due-review list.
 
 ## 30.0 Local Diagnostics
 - Added an on-device diagnostics report for Android API level, notification state, local automation count and storage.
@@ -93,9 +93,40 @@ Enter an OpenRouter API key and a model that supports OpenAI-compatible function
 - Backup encryption uses authenticated AES-GCM and schema/version validation.
 - Learning scheduling and diagnostics are deterministic and locally computed.
 
-## Known integration gaps
-- Backup encryption is implemented as a reusable primitive; a complete SAF export/import screen, full database snapshot, migration preview and atomic restore are not yet integrated.
-- Reminder scheduling is implemented through WorkManager; device-level behavior still needs validation with notifications disabled, battery restrictions and reboot scenarios.
-- LearningScheduler is available to the assistant but existing flashcard records do not yet persist its interval/ease/repetition fields.
-- UI surfaces for automation management, backup management and diagnostics are still minimal; assistant tools expose the current capabilities.
-- GitHub Actions and real-device validation are required before treating this release as production-ready.
+## 32.0 Backup & Data Center
+- Added a user-facing Android SAF export/import flow with a portable password-protected backup.
+- Archives include the app's chat, workspace, memory, intelligence and reminder databases plus selected profile/settings/permission preferences.
+- API keys and encrypted secret-store files are deliberately excluded.
+- Backup encryption uses PBKDF2-HMAC-SHA256 key derivation and authenticated AES-256-GCM; the archive has a versioned manifest and per-file SHA-256 checks.
+- Restore validates the full archive before replacing data and rolls back already-replaced files if a later replacement fails.
+
+## 33.0 Command Center
+- Added one compact dashboard for tasks, projects, reminders, learning reviews, backup/restore and local diagnostics.
+- The existing single-chat experience remains the primary interface; the center is an optional utility panel.
+
+## 34.0 Learning Intelligence
+- Flashcards now persist next-review timestamps, ease factor and repetition count.
+- Existing flashcard databases are migrated automatically without deleting cards.
+- Review outcomes schedule the next repetition and overdue cards appear in the Command Center.
+- The assistant can list due cards and save a 0–5 review result.
+
+## 35.0 Unified Intelligence
+- Added a unified assistant tool that summarizes goals, tasks, projects, due reviews and active reminders.
+- Agent orchestration remains bounded and sequential; specialists are analytical and do not bypass tool permissions.
+- Model selection continues to use configured specialist models with the main model as fallback.
+
+## 36.0 Reliability & Release Readiness
+- Added deterministic spaced-repetition tests.
+- Backup import restricts archive paths, verifies authenticated encryption and manifest hashes, enforces size bounds and stages files before replacement.
+- Notification permission can be requested from the Command Center on Android 13+.
+- No telemetry or API key data is included in backup archives.
+
+## Remaining validation
+- Run GitHub Actions compilation, unit tests and Android lint on this exact commit.
+- Verify export/import on a physical Android device, including a clean install and migration from version 31.
+- Verify reminders with notification permission denied, battery restrictions and after device reboot.
+- Validate a large document/database backup close to the archive size limit.
+- Test restoring onto a second device using the backup password; the API key must be entered again.
+
+
+Backup files can be restored by ASCEND 36.0 or a newer compatible version. Restoring replaces app data, so export a fresh backup before importing an older snapshot. The OpenRouter API key is intentionally not transferred and must be entered again on a new installation.

@@ -24,6 +24,8 @@ class AscendRepository(context:Context) {
     private val orchestrator=CoreOrchestrator(memory,profile)
     private val toolExecutor=ToolExecutor(context.applicationContext,memory,workspace,permissions)
 
+    fun closeStoresForRestore() { db.close(); memory.close(); workspace.close(); toolExecutor.closeStores() }
+
     suspend fun ask(message:String,model:String,userInstructions:String="",conversationId:Long,onDelta:(String)->Unit={}):String {
         val key=secrets.apiKey() ?: throw IllegalStateException("Dodaj klucz OpenRouter w Ustawieniach.")
         val (decision,basePrompt)=withContext(Dispatchers.IO) { orchestrator.buildContext(message) }

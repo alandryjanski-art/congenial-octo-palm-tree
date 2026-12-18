@@ -1,6 +1,9 @@
 package com.ascend.app
 
 import android.content.Intent
+import android.os.Build
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
@@ -31,7 +34,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.ascend.app.core.MemoryEntry
+import com.ascend.app.core.AutomationStore
+import com.ascend.app.core.BackupEngine
+import com.ascend.app.core.DiagnosticsEngine
+import com.ascend.app.data.AscendIntelligenceStore
+import com.ascend.app.data.StudyCardItem
 import com.ascend.app.data.AscendPreferences
 import com.ascend.app.data.AscendRepository
 import com.ascend.app.data.ChatItem
@@ -56,6 +65,8 @@ private fun AscendChatApp() {
     val context = LocalContext.current
     val repo = remember { AscendRepository(context.applicationContext) }
     val preferences = remember { AscendPreferences(context.applicationContext) }
+    val automationStore = remember { AutomationStore(context.applicationContext) }
+    val learningStore = remember { AscendIntelligenceStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
@@ -66,6 +77,15 @@ private fun AscendChatApp() {
     var memories by remember { mutableStateOf(emptyList<MemoryEntry>()) }
     var profileText by remember { mutableStateOf("") }
     var workspaceOpen by remember { mutableStateOf(false) }
+    var commandCenterOpen by remember { mutableStateOf(false) }
+    var backupPassword by remember { mutableStateOf("") }
+    var automationTitle by remember { mutableStateOf("") }
+    var automationNote by remember { mutableStateOf("") }
+    var automationDelay by remember { mutableStateOf("60") }
+    var automationDaily by remember { mutableStateOf(false) }
+    var automationRules by remember { mutableStateOf(emptyList<com.ascend.app.core.AutomationRule>()) }
+    var dueCards by remember { mutableStateOf(emptyList<StudyCardItem>()) }
+    var diagnosticsText by remember { mutableStateOf("") }
     var projects by remember { mutableStateOf(emptyList<ProjectItem>()) }
     var tasks by remember { mutableStateOf(emptyList<TaskItem>()) }
     var documents by remember { mutableStateOf(emptyList<DocumentItem>()) }
@@ -250,6 +270,55 @@ private fun AscendChatApp() {
         }
     }
 
+    val backupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if(uri!=null) scope.launch {
+            try {
+                val payload=withContext(Dispatchers.IO) { BackupEngine.exportSnapshot(context.applicationContext,backupPassword) }
+                withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(payload) } ?: throw IllegalStateException("Nie można zapisać pliku kopii.") }
+                status="Zapisano zaszyfrowaną kopię ASCEND. Zachowaj hasło, bez niego nie da się jej odtworzyć."
+            } catch(e:Exception) { status=e.message ?: "Eksport kopii nie powiódł się." }
+        }
+    }
+    val backupImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) scope.launch {
+            try {
+                val payload=withContext(Dispatchers.IO) {
+                    val inputStream=context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Nie można odczytać kopii.")
+                    inputStream.use { input ->
+                        val output=java.io.ByteArrayOutputStream(); val buffer=ByteArray(8192); var total=0
+                        while(true) { val n=input.read(buffer); if(n<0) break; total+=n; require(total<=60*1024*1024) { "Plik kopii przekracza limit 60 MB." }; output.write(buffer,0,n) }
+                        output.toString(Charsets.UTF_8.name())
+                    }
+                }
+                withContext(Dispatchers.IO) {
+                    repo.closeStoresForRestore()
+                    automationStore.close()
+                    learningStore.close()
+                    BackupEngine.restoreSnapshot(context.applicationContext,backupPassword,payload)
+                    val restoredRules=AutomationStore(context.applicationContext)
+                    restoredRules.rescheduleAll()
+                    restoredRules.close()
+                }
+                status="Przywrócono kopię. Aplikacja uruchomi się ponownie."
+                val launch=context.packageManager.getLaunchIntentForPackage(context.packageName)
+                launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                if(launch!=null) context.startActivity(launch)
+                android.os.Process.killProcess(android.os.Process.myPid())
+            } catch(e:Exception) { status=e.message ?: "Przywracanie kopii nie powiodło się." }
+        }
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        status=if(granted) "Powiadomienia zostały włączone." else "Powiadomienia są wyłączone w ustawieniach Androida."
+    }
+    fun refreshCommandCenter() {
+        scope.launch(Dispatchers.IO) {
+            val rules=automationStore.all()
+            val due=learningStore.dueCards()
+            val diagnostic=DiagnosticsEngine.inspect(context.applicationContext,rules.count { it.enabled })
+            withContext(Dispatchers.Main) { automationRules=rules; dueCards=due; diagnosticsText=diagnostic }
+        }
+    }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = androidx.compose.ui.graphics.Color(0xFF9BB5FF),
@@ -278,22 +347,11 @@ private fun AscendChatApp() {
                         IconButton(onClick = { memoryOpen = true; refreshMemories() }) {
                             Icon(Icons.Default.Psychology, contentDescription = "Pamięć AI")
                         }
+                        IconButton(onClick = { commandCenterOpen=true; refreshWorkspace(); refreshCommandCenter() }) {
+                            Icon(Icons.Default.Dashboard, contentDescription = "Centrum ASCEND")
+                        }
                         IconButton(onClick = { settingsOpen = true }) {
                             Icon(Icons.Default.Tune, contentDescription = "Ustawienia AI")
-                        }
-                        IconButton(onClick = {
-                            val transcript = chat.joinToString("\n\n") { item ->
-                                (if (item.role == "user") "TY" else "ASCEND AI") + ":\n" + item.message
-                            }
-                            if (transcript.isNotBlank()) {
-                                val share = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, transcript)
-                                }
-                                context.startActivity(Intent.createChooser(share, "Udostępnij główny czat"))
-                            } else status = "Nie ma jeszcze wiadomości do udostępnienia."
-                        }) {
-                            Icon(Icons.Default.Share, contentDescription = "Udostępnij główny czat")
                         }
                         IconButton(onClick = { if (!busy) clearConfirm = true }) {
                             Icon(Icons.Default.DeleteOutline, contentDescription = "Wyczyść główny czat")
@@ -429,6 +487,103 @@ private fun AscendChatApp() {
         }
     }
 
+
+    if (commandCenterOpen) {
+        AlertDialog(
+            onDismissRequest = { commandCenterOpen=false },
+            title = { Text("Centrum ASCEND") },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max=620.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                    Text("Jeden panel do najważniejszych funkcji.", style=MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick={
+                        val transcript=chat.joinToString("\n\n") { item -> (if(item.role=="user") "TY" else "ASCEND AI")+":\n"+item.message }
+                        if(transcript.isNotBlank()) {
+                            val shareIntent=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,transcript) }
+                            context.startActivity(Intent.createChooser(shareIntent,"Udostępnij główny czat"))
+                        } else status="Nie ma jeszcze wiadomości do udostępnienia."
+                    },modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Share,contentDescription=null); Spacer(Modifier.width(8.dp)); Text("Udostępnij czat") }
+                    Card {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Text("Przegląd", fontWeight=FontWeight.Bold)
+                            Text("Otwarte zadania: "+tasks.size+" · Projekty: "+projects.size)
+                            Text("Fiszki do powtórki: "+dueCards.size+" · Aktywne przypomnienia: "+automationRules.count { it.enabled })
+                            TextButton(onClick={ refreshWorkspace(); refreshCommandCenter() }) { Text("Odśwież dane") }
+                        }
+                    }
+                    Divider()
+                    Text("Automatyzacje", style=MaterialTheme.typography.titleSmall, fontWeight=FontWeight.Bold)
+                    OutlinedTextField(automationTitle,{automationTitle=it.take(100)},modifier=Modifier.fillMaxWidth(),label={Text("Tytuł przypomnienia")},singleLine=true)
+                    OutlinedTextField(automationNote,{automationNote=it.take(500)},modifier=Modifier.fillMaxWidth(),label={Text("Notatka (opcjonalnie)")},singleLine=true)
+                    OutlinedTextField(automationDelay,{automationDelay=it.filter { ch -> ch.isDigit() }.take(6)},modifier=Modifier.fillMaxWidth(),label={Text("Za ile minut?")},singleLine=true)
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Checkbox(checked=automationDaily,onCheckedChange={automationDaily=it})
+                        Text("Powtarzaj co 24 godziny")
+                    }
+                    Button(enabled=automationTitle.isNotBlank() && (automationDelay.toLongOrNull() ?: 0L) in 1..525600,onClick={
+                        scope.launch(Dispatchers.IO) {
+                            try {
+                                automationStore.create(automationTitle,automationNote,automationDelay.toLong(),automationDaily)
+                                withContext(Dispatchers.Main) { automationTitle=""; automationNote=""; status="Dodano przypomnienie."; refreshCommandCenter() }
+                            } catch(e:Exception) {
+                                withContext(Dispatchers.Main) { status=e.message ?: "Nie udało się dodać przypomnienia." }
+                            }
+                        }
+                    },modifier=Modifier.fillMaxWidth()) { Text("Dodaj przypomnienie") }
+                    if(automationRules.isEmpty()) Text("Nie ma jeszcze przypomnień.",style=MaterialTheme.typography.bodySmall)
+                    automationRules.forEach { rule ->
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(rule.title,fontWeight=FontWeight.Medium)
+                                Text(if(rule.repeatDaily) "Codziennie" else "Jednorazowo",style=MaterialTheme.typography.labelSmall)
+                            }
+                            TextButton(onClick={
+                                scope.launch(Dispatchers.IO) {
+                                    automationStore.setEnabled(rule.id,!rule.enabled)
+                                    refreshCommandCenter()
+                                }
+                            }) { Text(if(rule.enabled) "Wstrzymaj" else "Wznów") }
+                        }
+                    }
+                    Divider()
+                    Text("Nauka i powtórki",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
+                    if(dueCards.isEmpty()) Text("Nie ma fiszek oczekujących na powtórkę.",style=MaterialTheme.typography.bodySmall)
+                    dueCards.take(5).forEach { card ->
+                        Card {
+                            Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                Text(card.deck,style=MaterialTheme.typography.labelSmall)
+                                Text(card.question,fontWeight=FontWeight.SemiBold)
+                                Text("Odpowiedź: "+card.answer,style=MaterialTheme.typography.bodySmall)
+                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick={
+                                        scope.launch(Dispatchers.IO) { learningStore.gradeCard(card.id,2); refreshCommandCenter() }
+                                    }) { Text("Trudne") }
+                                    Button(onClick={
+                                        scope.launch(Dispatchers.IO) { learningStore.gradeCard(card.id,4); refreshCommandCenter() }
+                                    }) { Text("Umiem") }
+                                }
+                            }
+                        }
+                    }
+                    Divider()
+                    Text("Kopia zapasowa",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
+                    Text("Kopia obejmuje czaty, projekty, zadania, dokumenty, pamięć, cele, fiszki, przypomnienia, profil i wybrane ustawienia. Klucz API jest pomijany.",style=MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(backupPassword,{backupPassword=it.take(128)},modifier=Modifier.fillMaxWidth(),label={Text("Hasło kopii (min. 10 znaków)")},visualTransformation=PasswordVisualTransformation(),singleLine=true)
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(enabled=backupPassword.length>=10,onClick={backupExportLauncher.launch("ASCEND-backup.json")},modifier=Modifier.weight(1f)) { Text("Eksportuj") }
+                        OutlinedButton(enabled=backupPassword.length>=10,onClick={backupImportLauncher.launch(arrayOf("application/json","text/*"))},modifier=Modifier.weight(1f)) { Text("Przywróć") }
+                    }
+                    Text("Użyj tego samego hasła przy przywracaniu. Kopię możesz przenieść na inne urządzenie.",style=MaterialTheme.typography.labelSmall)
+                    Divider()
+                    Text("Diagnostyka",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
+                    Text(diagnosticsText.ifBlank { "Naciśnij Odśwież dane, aby wykonać lokalną kontrolę." },style=MaterialTheme.typography.bodySmall)
+                    if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
+                        OutlinedButton(onClick={ notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },modifier=Modifier.fillMaxWidth()) { Text("Włącz powiadomienia") }
+                    }
+                }
+            },
+            confirmButton={ TextButton(onClick={ commandCenterOpen=false }) { Text("Gotowe") } }
+        )
+    }
 
     if (workspaceOpen) {
         AlertDialog(

@@ -37,7 +37,7 @@ object ToolCatalog {
         {"type":"function","function":{"name":"document_read","description":"Odczytuje wskazany dokument z lokalnej biblioteki.","parameters":{"type":"object","properties":{"document_id":{"type":"integer"}},"required":["document_id"]}}},
         {"type":"function","function":{"name":"document_create","description":"Tworzy dokument lub notatkę w lokalnej bibliotece ASCEND. Zapisuj tylko na prośbę użytkownika.","parameters":{"type":"object","properties":{"name":{"type":"string"},"content":{"type":"string"},"mime_type":{"type":"string"}},"required":["name","content"]}}}
         ,{"type":"function","function":{"name":"document_inspect","description":"Pokazuje metadane dokumentu, długość, liczbę fragmentów i nagłówki.","parameters":{"type":"object","properties":{"document_id":{"type":"integer"}},"required":["document_id"]}}}
-        ,{"type":"function","function":{"name":"document_inspect","description":"Pokazuje metadane dokumentu, długość, liczbę fragmentów i nagłówki.","parameters":{"type":"object","properties":{"document_id":{"type":"integer"}},"required":["document_id"]}}}
+
         ,{"type":"function","function":{"name":"document_chunks","description":"Wyszukuje krótkie fragmenty dokumentu z numerami sekcji.","parameters":{"type":"object","properties":{"document_id":{"type":"integer"},"query":{"type":"string"},"limit":{"type":"integer"}},"required":["document_id","query"]}}}
         ,{"type":"function","function":{"name":"goal_update","description":"Zmienia opis lub status celu (active, paused, done).","parameters":{"type":"object","properties":{"goal_id":{"type":"integer"},"title":{"type":"string"},"description":{"type":"string"},"status":{"type":"string"}},"required":["goal_id"]}}},
         {"type":"function","function":{"name":"milestone_complete","description":"Oznacza etap celu jako ukończony.","parameters":{"type":"object","properties":{"milestone_id":{"type":"integer"}},"required":["milestone_id"]}}},
@@ -63,6 +63,9 @@ object ToolCatalog {
         ,{"type":"function","function":{"name":"automation_list","description":"Pokazuje lokalne przypomnienia ASCEND.","parameters":{"type":"object","properties":{},"required":[]}}}
         ,{"type":"function","function":{"name":"automation_toggle","description":"Włącza lub wyłącza przypomnienie o podanym ID.","parameters":{"type":"object","properties":{"rule_id":{"type":"integer"},"enabled":{"type":"boolean"}},"required":["rule_id","enabled"]}}}
         ,{"type":"function","function":{"name":"diagnostics_local","description":"Pokazuje diagnostykę techniczną wyłącznie lokalnie, bez sekretów i telemetrii.","parameters":{"type":"object","properties":{},"required":[]}}}
+        ,{"type":"function","function":{"name":"study_due_list","description":"Pokazuje fiszki, których termin powtórki już nadszedł.","parameters":{"type":"object","properties":{},"required":[]}}}
+        ,{"type":"function","function":{"name":"study_card_review","description":"Zapisuje wynik powtórki fiszki w skali 0–5 i wyznacza kolejny termin.","parameters":{"type":"object","properties":{"card_id":{"type":"integer"},"quality":{"type":"integer"}},"required":["card_id","quality"]}}}
+        ,{"type":"function","function":{"name":"command_center_summary","description":"Pokazuje zwięzły przegląd celów, zadań, projektów, fiszek do powtórki i przypomnień.","parameters":{"type":"object","properties":{},"required":[]}}}
         ,{"type":"function","function":{"name":"learning_next_review","description":"Oblicza termin kolejnej powtórki fiszki na podstawie oceny 0–5.","parameters":{"type":"object","properties":{"quality":{"type":"integer"},"previous_interval":{"type":"integer"},"previous_ease":{"type":"number"},"previous_repetitions":{"type":"integer"}},"required":["quality"]}}}
         ]
         """.trimIndent()
@@ -71,8 +74,9 @@ object ToolCatalog {
 class ToolExecutor(private val context:Context,private val memory:CoreMemoryStore,private val workspace:WorkspaceStore,private val permissions:ToolPermissionsStore) {
     private val intelligence = AscendIntelligenceStore(context)
     private val automations = AutomationStore(context)
+    fun closeStores() { intelligence.close(); automations.close() }
     suspend fun execute(name:String,args:JSONObject):String {
-        val permission=when(name) { "web_search","research_fetch"->"web_search"; "memory_save","memory_update"->"memory_write"; "project_create","project_update","task_create","task_update","task_complete"->"planner_write"; "document_search","document_read","document_create","document_inspect","document_chunks"->"file_access"; "goal_create","goal_update","milestone_add","milestone_complete","study_card_add","study_card_grade","checkpoint_save","source_save"->"planner_write"; "automation_create","automation_toggle"->"planner_write"; else->null }
+        val permission=when(name) { "web_search","research_fetch"->"web_search"; "memory_save","memory_update"->"memory_write"; "project_create","project_update","task_create","task_update","task_complete"->"planner_write"; "document_search","document_read","document_create","document_inspect","document_chunks"->"file_access"; "goal_create","goal_update","milestone_add","milestone_complete","study_card_add","study_card_grade","checkpoint_save","source_save"->"planner_write"; "automation_create","automation_toggle","study_card_review"->"planner_write"; else->null }
         if(permission!=null&&!permissions.enabled(permission)) return "To narzędzie jest wyłączone w ustawieniach ASCEND."
         return when(name) {
             "calculator"->"Wynik: "+ExpressionCalculator.evaluate(args.optString("expression"))
@@ -114,6 +118,9 @@ class ToolExecutor(private val context:Context,private val memory:CoreMemoryStor
             "automation_list"->automations.all().let { rules -> if(rules.isEmpty()) "Brak przypomnień." else rules.joinToString("\n") { r -> "#${r.id} ${r.title} [${if(r.enabled) "aktywne" else "wstrzymane"}] ${if(r.repeatDaily) "codziennie" else "jednorazowo"}; za ${r.delayMinutes} min" } }
             "automation_toggle"->if(automations.setEnabled(args.optLong("rule_id"),args.optBoolean("enabled"))) "Zmieniono stan przypomnienia." else "Nie znaleziono przypomnienia."
             "diagnostics_local"->DiagnosticsEngine.inspect(context,automations.all().size)
+            "study_due_list"->intelligence.dueCards().let { due -> if(due.isEmpty()) "Nie ma fiszek do powtórki." else due.joinToString("\n") { c -> "#${c.id} [${c.deck}] ${c.question}" } }
+            "study_card_review"->{ val n=intelligence.gradeCard(args.optLong("card_id"),args.optInt("quality")); if(n<0) "Nie znaleziono fiszki." else "Zapisano powtórkę. Seria: "+n+". Następny termin został wyznaczony." }
+            "command_center_summary"->intelligence.dashboard(workspace,memory.all().size)+"\nFiszki do powtórki: "+intelligence.dueCards().size+"\nAktywne przypomnienia: "+automations.all().count { it.enabled }
             "learning_next_review"->LearningScheduler.grade(if(args.has("previous_interval")) com.ascend.app.core.ReviewSchedule(args.optInt("previous_interval"),System.currentTimeMillis(),args.optDouble("previous_ease",2.5),args.optInt("previous_repetitions")) else null,args.optInt("quality")).let { "Kolejna powtórka za ${it.intervalDays} dni. Powtórki: ${it.repetitions}, współczynnik: ${"%.2f".format(it.ease)}." }
             else->"Nieznane narzędzie. Żadne działanie nie zostało wykonane."
         }

@@ -21,7 +21,9 @@ class CoreOrchestrator(private val memory:CoreMemoryStore,private val profile:Us
             - Przy złożonych zadaniach wykonuj etapy, sprawdzaj wyniki narzędzi i podsumuj rezultat.
             - Przy długich projektach zapisuj punkty kontrolne z decyzjami i następnym krokiem.
             - Cele rozbijaj na mierzalne etapy; nie deklaruj postępu bez potwierdzonych wyników.
-            - W nauce preferuj aktywne przypominanie, fiszki i sprawdzanie zrozumienia.
+            - W nauce preferuj aktywne przypominanie, fiszki i sprawdzanie zrozumienia. Korzystaj z listy fiszek do powtórki i zapisuj ocenę, gdy użytkownik ocenia odpowiedź.
+            - Na prośbę o przegląd postępów użyj command_center_summary; nie wymyślaj statystyk ani nie oznaczaj celów jako ukończonych bez danych.
+            - Przypomnienia są lokalne i służą wyłącznie do wyświetlania powiadomień. Nie rozszerzaj ich na wysyłanie wiadomości lub zewnętrzne działania.
             - Nie zapisuj sekretów ani danych wrażliwych w pamięci.
             - Research zapisuj jako źródła HTTPS i oddzielaj źródła od własnych wniosków.
             - Preferuj konkretne działania zamiast niepotrzebnie długich planów.
