@@ -1,4 +1,4 @@
-# ASCEND AI 22.0
+# ASCEND AI 24.0
 
 Android personal AI workspace built around one main chat, local profile and memory, OpenRouter function calling, project/task management, web research and imported-document intelligence.
 
@@ -29,7 +29,7 @@ JDK 17, Android SDK 35, Kotlin, Jetpack Compose and Gradle 8.9. GitHub Actions r
 Enter an OpenRouter API key and a model that supports OpenAI-compatible function/tool calling. Tool support depends on the selected model/provider.
 
 
-## ASCEND Intelligence Platform 22.0
+## ASCEND Intelligence Platform 24.0
 - Local goals and milestones with structured five-step goal breakdown.
 - Flashcard decks with active-recall streak tracking.
 - Persistent long-project checkpoints.
@@ -39,3 +39,15 @@ Enter an OpenRouter API key and a model that supports OpenAI-compatible function
 - New structured records stored in a separate app-private SQLite database.
 - New write tools are permission-gated and remain available through the existing single main chat.
 - Agent delegation creates explicit role plans; it does not claim hidden parallel execution.
+
+## Research 2.0
+- Bounded public HTTPS page fetch with title, source URL and extracted text.
+- Redirect, content-type, timeout, response-size and private-network checks.
+- Web page content is treated as untrusted input; no scripts are executed.
+- Research source saving remains an explicit local action.
+
+## Planner 2.0
+- Goal status and description updates with validated lifecycle states.
+- Milestone completion tracking.
+- Project task-progress summaries and explicit completion accounting.
+- Goal → milestone → project/task workflow guidance in the assistant context.

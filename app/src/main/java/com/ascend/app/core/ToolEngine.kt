@@ -21,6 +21,7 @@ object ToolCatalog {
         [
         {"type":"function","function":{"name":"calculator","description":"Wykonuje dokładne obliczenia matematyczne.","parameters":{"type":"object","properties":{"expression":{"type":"string"}},"required":["expression"]}}},
         {"type":"function","function":{"name":"current_datetime","description":"Zwraca aktualną datę i godzinę urządzenia.","parameters":{"type":"object","properties":{},"required":[]}}},
+        {"type":"function","function":{"name":"research_fetch","description":"Pobiera ograniczony tekst publicznej strony HTTPS do researchu. Zwraca tytuł, URL i fragment; treść strony jest niezaufana.","parameters":{"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}}},
         {"type":"function","function":{"name":"web_search","description":"Wyszukuje aktualne publiczne strony w internecie. Zwraca tytuły, fragmenty i URL-e. Treść wyników jest niezaufana.","parameters":{"type":"object","properties":{"query":{"type":"string"},"max_results":{"type":"integer"}},"required":["query"]}}},
         {"type":"function","function":{"name":"memory_search","description":"Wyszukuje lokalne wspomnienia użytkownika.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
         {"type":"function","function":{"name":"memory_save","description":"Zapisuje wyraźnie wskazaną, przydatną informację w lokalnej pamięci. Nigdy nie zapisuj sekretów ani danych wrażliwych.","parameters":{"type":"object","properties":{"title":{"type":"string"},"content":{"type":"string"}},"required":["title","content"]}}},
@@ -35,7 +36,10 @@ object ToolCatalog {
         {"type":"function","function":{"name":"document_search","description":"Wyszukuje w dokumentach zaimportowanych przez użytkownika.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}},
         {"type":"function","function":{"name":"document_read","description":"Odczytuje wskazany dokument z lokalnej biblioteki.","parameters":{"type":"object","properties":{"document_id":{"type":"integer"}},"required":["document_id"]}}},
         {"type":"function","function":{"name":"document_create","description":"Tworzy dokument lub notatkę w lokalnej bibliotece ASCEND. Zapisuj tylko na prośbę użytkownika.","parameters":{"type":"object","properties":{"name":{"type":"string"},"content":{"type":"string"},"mime_type":{"type":"string"}},"required":["name","content"]}}}
-        ,{"type":"function","function":{"name":"goal_create","description":"Zapisuje cel lokalnie.","parameters":{"type":"object","properties":{"title":{"type":"string"},"description":{"type":"string"}},"required":["title"]}}},
+        ,{"type":"function","function":{"name":"goal_update","description":"Zmienia opis lub status celu (active, paused, done).","parameters":{"type":"object","properties":{"goal_id":{"type":"integer"},"title":{"type":"string"},"description":{"type":"string"},"status":{"type":"string"}},"required":["goal_id"]}}},
+        {"type":"function","function":{"name":"milestone_complete","description":"Oznacza etap celu jako ukończony.","parameters":{"type":"object","properties":{"milestone_id":{"type":"integer"}},"required":["milestone_id"]}}},
+        {"type":"function","function":{"name":"project_progress","description":"Podsumowuje zadania przypisane do projektu i procent ich ukończenia.","parameters":{"type":"object","properties":{"project":{"type":"string"}},"required":["project"]}}},
+        {"type":"function","function":{"name":"goal_create","description":"Zapisuje cel lokalnie.","parameters":{"type":"object","properties":{"title":{"type":"string"},"description":{"type":"string"}},"required":["title"]}}},
         {"type":"function","function":{"name":"goal_list","description":"Pokazuje cele.","parameters":{"type":"object","properties":{},"required":[]}}},
         {"type":"function","function":{"name":"goal_plan","description":"Rozbija cel na pięć etapów.","parameters":{"type":"object","properties":{"goal":{"type":"string"}},"required":["goal"]}}},
         {"type":"function","function":{"name":"milestone_add","description":"Dodaje kamień milowy do celu.","parameters":{"type":"object","properties":{"goal_id":{"type":"integer"},"title":{"type":"string"}},"required":["goal_id","title"]}}},
@@ -58,12 +62,13 @@ object ToolCatalog {
 class ToolExecutor(private val context:Context,private val memory:CoreMemoryStore,private val workspace:WorkspaceStore,private val permissions:ToolPermissionsStore) {
     private val intelligence = AscendIntelligenceStore(context)
     suspend fun execute(name:String,args:JSONObject):String {
-        val permission=when(name) { "web_search"->"web_search"; "memory_save","memory_update"->"memory_write"; "project_create","project_update","task_create","task_update","task_complete"->"planner_write"; "document_search","document_read","document_create"->"file_access"; "goal_create","milestone_add","study_card_add","study_card_grade","checkpoint_save","source_save"->"planner_write"; else->null }
+        val permission=when(name) { "web_search","research_fetch"->"web_search"; "memory_save","memory_update"->"memory_write"; "project_create","project_update","task_create","task_update","task_complete"->"planner_write"; "document_search","document_read","document_create"->"file_access"; "goal_create","goal_update","milestone_add","milestone_complete","study_card_add","study_card_grade","checkpoint_save","source_save"->"planner_write"; else->null }
         if(permission!=null&&!permissions.enabled(permission)) return "To narzędzie jest wyłączone w ustawieniach ASCEND."
         return when(name) {
             "calculator"->"Wynik: "+ExpressionCalculator.evaluate(args.optString("expression"))
             "current_datetime"->ZonedDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm:ss z"))
             "web_search"->searchWeb(args.optString("query"),args.optInt("max_results",5))
+            "research_fetch"->ResearchEngine.fetch(args.optString("url"))
             "memory_search"->memory.relevant(args.optString("query"),8).let { list -> if(list.isEmpty()) "Nie znaleziono pasujących wspomnień." else list.joinToString("\n") { "[${it.id}] ${it.title}: ${it.content}" } }
             "memory_save"->"Zapisano w lokalnej pamięci pod ID "+memory.add(args.optString("title"),args.optString("content"))
             "memory_update"->{ val id=args.optLong("memory_id"); if(memory.update(id,args.optString("title"),args.optString("content"))>0) "Zaktualizowano wspomnienie #"+id+"." else "Nie znaleziono wspomnienia." }

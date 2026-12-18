@@ -63,6 +63,23 @@ class AscendIntelligenceStore(context: Context) : SQLiteOpenHelper(context, "asc
     fun sources(): List<ResearchSourceItem> = readableDatabase.rawQuery("SELECT id,title,url,note FROM research_sources ORDER BY created_at DESC",null).use { c ->
         buildList { while(c.moveToNext()) add(ResearchSourceItem(c.getLong(0),c.getString(1),c.getString(2),c.getString(3))) }
     }
+    fun updateGoal(id: Long, title: String?, description: String?, status: String?): Int {
+        require(status == null || status in setOf("active", "paused", "done")) { "Status celu musi być active, paused albo done." }
+        val values = ContentValues()
+        title?.trim()?.takeIf { it.isNotBlank() }?.let { values.put("title", it.take(160)) }
+        description?.let { values.put("description", it.trim().take(3000)) }
+        status?.let { values.put("status", it) }
+        return if (values.size() == 0) 0 else writableDatabase.update("goals", values, "id=?", arrayOf(id.toString()))
+    }
+    fun setMilestoneStatus(id: Long, status: String): Int {
+        require(status in setOf("open", "done")) { "Status etapu musi być open albo done." }
+        return writableDatabase.update("milestones", ContentValues().apply { put("status", status) }, "id=?", arrayOf(id.toString()))
+    }
+    fun projectProgress(project: String, workspace: WorkspaceStore): String {
+        val tasks = workspace.tasks().filter { it.projectId != null && workspace.projects().any { p -> p.id == it.projectId && p.title.equals(project, true) } }
+        val done = tasks.count { it.status == "done" }
+        return "Projekt: $project\\nZadania otwarte: ${tasks.size}\\nZadania ukończone: $done\\nPostęp zadań: ${if(tasks.isEmpty()) 0 else done * 100 / tasks.size}%"
+    }
     fun dashboard(workspace: WorkspaceStore, memoryCount: Int): String {
         val activeGoals = goals().count { it.status == "active" }
         val openTasks = workspace.tasks().size
