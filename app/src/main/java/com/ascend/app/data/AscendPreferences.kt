@@ -28,6 +28,18 @@ class AscendPreferences(context: Context) {
         prefs.edit().putString("agent_model_${agent.lowercase()}", value.trim().take(180)).apply()
     }
 
+    fun historyMessages(): Int = prefs.getInt("history_messages", 24).coerceIn(4, 40)
+    fun saveHistoryMessages(value: Int) { prefs.edit().putInt("history_messages", value.coerceIn(4, 40)).apply() }
+
+    fun historyCharacters(): Int = prefs.getInt("history_characters", 48_000).coerceIn(8_000, 80_000)
+    fun saveHistoryCharacters(value: Int) { prefs.edit().putInt("history_characters", value.coerceIn(8_000, 80_000)).apply() }
+
+    fun responseTokens(): Int = prefs.getInt("response_tokens", 4_096).coerceIn(512, 8_192)
+    fun saveResponseTokens(value: Int) { prefs.edit().putInt("response_tokens", value.coerceIn(512, 8_192)).apply() }
+
+    fun temperature(): Double = prefs.getFloat("temperature", 0.4f).toDouble().coerceIn(0.0, 1.5)
+    fun saveTemperature(value: Double) { prefs.edit().putFloat("temperature", value.toFloat().coerceIn(0f, 1.5f)).apply() }
+
     fun instructions(): String = prefs.getString(KEY_INSTRUCTIONS, "") ?: ""
 
     fun saveInstructions(value: String) {

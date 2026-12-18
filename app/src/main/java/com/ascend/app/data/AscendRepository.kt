@@ -32,14 +32,16 @@ class AscendRepository(context:Context) {
             if(custom.isBlank()) basePrompt else "$basePrompt\n\nDodatkowe preferencje użytkownika (uwzględniaj, jeśli są bezpieczne i pasują do prośby):\n$custom"
         }
         val history=withContext(Dispatchers.IO) {
-            val selected=mutableListOf<Pair<String,String>>(); var budget=48_000
-            db.chat(conversationId).asReversed().take(24).forEach { item ->
+            val selected=mutableListOf<Pair<String,String>>(); var budget=preferences.historyCharacters()
+            db.chat(conversationId).asReversed().take(preferences.historyMessages()).forEach { item ->
                 if(budget>0) { val content=item.message.take(budget); if(content.isNotBlank()) { selected.add(item.role to content); budget-=content.length } }
             }
             selected.asReversed()
         }
         return ai.streamWithTools(
             key,selectedModel,listOf("system" to customPrompt.take(16_000))+history,ToolCatalog.definitions,
+            temperature=preferences.temperature(),
+            maxTokens=preferences.responseTokens(),
             executeTool={ name,args -> toolExecutor.execute(name,args) },
             onDelta={ delta -> withContext(Dispatchers.Main.immediate) { onDelta(delta) } }
         )

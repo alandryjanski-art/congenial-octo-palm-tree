@@ -72,6 +72,8 @@ class OpenRouterClient {
         model: String,
         messages: List<Pair<String, String>>,
         tools: JSONArray,
+        temperature: Double = 0.4,
+        maxTokens: Int = 4_096,
         executeTool: suspend (String, JSONObject) -> String,
         onDelta: suspend (String) -> Unit
     ): String = withContext(Dispatchers.IO) {
@@ -84,7 +86,8 @@ class OpenRouterClient {
                 .put("messages", history)
                 .put("tools", tools)
                 .put("tool_choice", "auto")
-                .put("temperature", 0.4)
+                .put("temperature", temperature.coerceIn(0.0, 1.5))
+                .put("max_tokens", maxTokens.coerceIn(512, 8_192))
                 .put("stream", true)
             val connection = connection(apiKey, body)
             val answer = StringBuilder()

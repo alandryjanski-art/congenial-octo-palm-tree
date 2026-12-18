@@ -78,6 +78,10 @@ private fun AscendChatApp() {
     var allowFileAccess by remember { mutableStateOf(repo.permissions.enabled("file_access")) }
     var input by remember { mutableStateOf("") }
     var model by remember { mutableStateOf(preferences.model()) }
+    var historyMessages by remember { mutableFloatStateOf(preferences.historyMessages().toFloat()) }
+    var historyCharacters by remember { mutableFloatStateOf(preferences.historyCharacters().toFloat()) }
+    var responseTokens by remember { mutableFloatStateOf(preferences.responseTokens().toFloat()) }
+    var temperature by remember { mutableFloatStateOf(preferences.temperature().toFloat()) }
     var instructions by remember { mutableStateOf(preferences.instructions()) }
     var learningModel by remember { mutableStateOf(preferences.agentModel("LEARNING")) }
     var researchModel by remember { mutableStateOf(preferences.agentModel("RESEARCH")) }
@@ -613,6 +617,17 @@ private fun AscendChatApp() {
                         singleLine = true
                     )
                     Divider()
+                    Text("Kontrola generowania", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("Głębokość kontekstu: ${historyMessages.toInt()} ostatnich wiadomości", style = MaterialTheme.typography.bodySmall)
+                    Slider(value = historyMessages, onValueChange = { historyMessages = it }, valueRange = 4f..40f, steps = 8)
+                    Text("Budżet historii: ${historyCharacters.toInt()} znaków", style = MaterialTheme.typography.bodySmall)
+                    Slider(value = historyCharacters, onValueChange = { historyCharacters = it }, valueRange = 8_000f..80_000f, steps = 8)
+                    Text("Maksymalna długość odpowiedzi: ${responseTokens.toInt()} tokenów", style = MaterialTheme.typography.bodySmall)
+                    Slider(value = responseTokens, onValueChange = { responseTokens = it }, valueRange = 512f..8_192f, steps = 14)
+                    Text("Kreatywność: ${String.format(java.util.Locale.US, "%.1f", temperature)}", style = MaterialTheme.typography.bodySmall)
+                    Slider(value = temperature, onValueChange = { temperature = it }, valueRange = 0f..1.5f, steps = 14)
+                    Text("Większy kontekst i dłuższe odpowiedzi mogą zwiększyć koszt zapytań.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Divider()
                     Text("Jak AI ma z Tobą pracować", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
                         value = instructions,
@@ -678,6 +693,10 @@ private fun AscendChatApp() {
                     runCatching {
                         if (apiKeyInput.isNotBlank()) repo.secrets.saveApiKey(apiKeyInput.trim())
                         preferences.saveModel(model)
+                        preferences.saveHistoryMessages(historyMessages.toInt())
+                        preferences.saveHistoryCharacters(historyCharacters.toInt())
+                        preferences.saveResponseTokens(responseTokens.toInt())
+                        preferences.saveTemperature(temperature.toDouble())
                         preferences.saveInstructions(instructions)
                         preferences.saveAgentModel("LEARNING", learningModel)
                         preferences.saveAgentModel("RESEARCH", researchModel)
