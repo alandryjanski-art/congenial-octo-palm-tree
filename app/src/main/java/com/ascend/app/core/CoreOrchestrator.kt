@@ -4,7 +4,7 @@ class CoreOrchestrator(private val memory:CoreMemoryStore,private val profile:Us
         val decision=AgentRouter.route(userMessage)
         val memories=memory.relevant(userMessage)
         val memoryText=if(memories.isEmpty()) "Brak pasujących zapisanych wspomnień." else memories.joinToString("\n") { "- ${it.title}: ${it.content}" }
-        val profileText=profile.profile().trim().take(UserProfileStore.MAX_PROFILE_LENGTH)
+        val profileText=profile.aiContext().trim().take(UserProfileStore.MAX_PROFILE_LENGTH)
         val profileSection=if(profileText.isBlank()) "Profil nie został jeszcze uzupełniony przez użytkownika." else profileText
         val instruction="""
             Jesteś ASCEND AI, osobistym asystentem i głównym agentem. ${decision.systemInstruction}
@@ -40,6 +40,7 @@ class CoreOrchestrator(private val memory:CoreMemoryStore,private val profile:Us
         """.trimIndent()
         val addenda = listOf(
             LifeExecutionEngine.systemInstruction(),
+            PersonalizationEngine.systemInstruction(profile.hasDateOfBirth()),
             HistoricalMentorEngine.systemInstruction(mentorId)
         ).filter { it.isNotBlank() }.joinToString("\n\n")
         return decision to if (addenda.isBlank()) instruction else instruction + "\n\n" + addenda

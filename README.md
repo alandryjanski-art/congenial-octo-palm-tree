@@ -1,4 +1,4 @@
-# ASCEND AI 39.0.0 (Android 3.0.1)
+# ASCEND AI 40.0.0 (Android 3.1.0)
 
 Android personal AI assistant built around a single chat. All AI capabilities are available through natural language and tool calling in the conversation; a compact chat menu provides only device-level utilities such as settings, file picking and portable backup.
 
@@ -10,7 +10,10 @@ Android personal AI assistant built around a single chat. All AI capabilities ar
 - OpenRouter-compatible streaming tool calls, with a bounded four-round execution loop.
 - Specialist routing for learning, planning, research, projects, files, analysis and general chat.
 - Optional historically grounded mentor simulations: Józef Piłsudski, Marcus Aurelius, Benjamin Franklin, Maria Skłodowska-Curie, Socrates, Leonardo da Vinci, Sun Tzu, Nicolaus Copernicus and Abraham Lincoln.
-- A practical life-execution coaching layer that turns broad ambitions into small, measurable actions while protecting rest, school/work and sustainable routines.
+- A practical life-execution coaching layer with daily briefings, up to three priorities, evening reflection and honest weekly reviews.
+- Interactive profile interview started directly from the chat menu; ASCEND asks one question at a time and stores only low-risk answers in the locally editable profile.
+- Birthday entry in the profile and through the interview. The full date of birth stays in app-private storage; only the calculated current age is included in AI request context. The age updates automatically as calendar time passes.
+- Six additional historically grounded mentors: Kazimierz Wielki, Ignacy Jan Paderewski, Ada Lovelace, Nikola Tesla, Confucius and Frederick Douglass. All mentor modes remain clearly marked educational simulations.
 - Calculator, local date/time, public web search, local memory search/save, project and task management, editable memory, document search/read/create.
 - Local project/task database with statuses, priorities, optional due dates and project associations.
 - Import and text extraction for PDF, DOCX, TXT, Markdown, CSV, JSON, XML and HTML.
@@ -160,3 +163,14 @@ Backup files can be restored by ASCEND 36.0 or a newer compatible version. Resto
 - Added a practical self-development instruction layer: no more than three daily priorities, small first steps, measurable progress, humane review of setbacks, and protection of sleep/rest.
 - Existing goals, tasks, flashcards and reminders remain the execution tools; no new autonomous writes or external actions are enabled.
 - Fixed stale memory-category assertions in the unit-test suite so tests match the current memory-category enum.
+
+
+## 40.0 Personal Intelligence & Daily Execution
+- Added a user-editable starter profile based only on previously supplied learning goals, interests, ambitions and preferred working style. Users can replace or clear it.
+- Added a step-by-step profile interview. It starts only when the user chooses "Poznajmy się", asks one question at a time and writes only the user's exact, low-risk answer to approved profile categories.
+- Added a local date-of-birth field and an interview tool. The date is validated and stored in app-private preferences; only age is sent as profile context. If the user types the date in chat, that message is sent once to the configured provider, then matching birthday messages are redacted from later model-history context. Using the profile date picker avoids sending the date to the model.
+- Added a profile-write permission switch. Birthday and profile-fact writes can be disabled independently from other tools.
+- Added a factual daily briefing tool that reads open tasks, due dates, goals, milestones, due flashcards and active reminders. It selects no more than three priorities and never creates fictional work.
+- Extended coaching guidance for daily planning, evening reflection and weekly review. The weekly review explicitly avoids inventing completion dates because the current task store does not retain completion history.
+- The six new historical mentor simulations emphasize critical thinking, historical context and peaceful, age-appropriate problem solving. They do not claim to be real people or push the user toward a political or religious viewpoint.
+- Added deterministic tests for Polish birthday-date parsing, profile privacy rules, daily-priority limits, empty workspaces and expanded mentor coverage.

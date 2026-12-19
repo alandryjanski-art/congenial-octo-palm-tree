@@ -65,18 +65,23 @@ object ToolCatalog {
         ,{"type":"function","function":{"name":"diagnostics_local","description":"Pokazuje diagnostykę techniczną wyłącznie lokalnie, bez sekretów i telemetrii.","parameters":{"type":"object","properties":{},"required":[]}}}
         ,{"type":"function","function":{"name":"study_due_list","description":"Pokazuje fiszki, których termin powtórki już nadszedł.","parameters":{"type":"object","properties":{},"required":[]}}}
         ,{"type":"function","function":{"name":"study_card_review","description":"Zapisuje wynik powtórki fiszki w skali 0–5 i wyznacza kolejny termin.","parameters":{"type":"object","properties":{"card_id":{"type":"integer"},"quality":{"type":"integer"}},"required":["card_id","quality"]}}}
-        ,{"type":"function","function":{"name":"command_center_summary","description":"Pokazuje zwięzły przegląd celów, zadań, projektów, fiszek do powtórki i przypomnień.","parameters":{"type":"object","properties":{},"required":[]}}}
+        ,{"type":"function","function":{"name":"daily_briefing","description":"Buduje plan dnia na podstawie zapisanych zadań, celów, kamieni milowych, fiszek do powtórki i przypomnień. Nie tworzy zadań.","parameters":{"type":"object","properties":{},"required":[]}}},
+        {"type":"function","function":{"name":"profile_set_birthday","description":"Zapisuje datę urodzenia lokalnie. Użyj wyłącznie wtedy, gdy użytkownik podał konkretną datę w swojej bieżącej wiadomości. Wymagany format YYYY-MM-DD.","parameters":{"type":"object","properties":{"date_of_birth":{"type":"string","format":"date"}},"required":["date_of_birth"]}}},
+        {"type":"function","function":{"name":"profile_add_fact","description":"Zapisuje dosłowną, bezpieczną odpowiedź użytkownika jako fakt profilu w trakcie wywiadu, który użytkownik sam rozpoczął. Nie streszczaj ani nie dopisuj faktów.","parameters":{"type":"object","properties":{"category":{"type":"string","enum":["education","interests","goals","preferences","strengths","challenges"]}},"required":["category"]}}},
+        {"type":"function","function":{"name":"profile_interview_end","description":"Kończy aktywny wywiad profilowy rozpoczęty przez użytkownika.","parameters":{"type":"object","properties":{},"required":[]}}},
+        {"type":"function","function":{"name":"command_center_summary","description":"Pokazuje zwięzły przegląd celów, zadań, projektów, fiszek do powtórki i przypomnień.","parameters":{"type":"object","properties":{},"required":[]}}}
         ,{"type":"function","function":{"name":"learning_next_review","description":"Oblicza termin kolejnej powtórki fiszki na podstawie oceny 0–5.","parameters":{"type":"object","properties":{"quality":{"type":"integer"},"previous_interval":{"type":"integer"},"previous_ease":{"type":"number"},"previous_repetitions":{"type":"integer"}},"required":["quality"]}}}
         ]
         """.trimIndent()
     )
 }
 class ToolExecutor(private val context:Context,private val memory:CoreMemoryStore,private val workspace:WorkspaceStore,private val permissions:ToolPermissionsStore) {
+    private val profile = UserProfileStore(context)
     private val intelligence = AscendIntelligenceStore(context)
     private val automations = AutomationStore(context)
     fun closeStores() { intelligence.close(); automations.close() }
     suspend fun execute(name:String,args:JSONObject,userPrompt:String=""):String {
-        val permission=when(name) { "web_search","research_fetch"->"web_search"; "memory_save","memory_update"->"memory_write"; "project_create","project_update","task_create","task_update","task_complete"->"planner_write"; "document_search","document_read","document_create","document_inspect","document_chunks"->"file_access"; "goal_create","goal_update","milestone_add","milestone_complete","study_card_add","study_card_grade","checkpoint_save","source_save"->"planner_write"; "automation_create","automation_toggle","study_card_review"->"planner_write"; else->null }
+        val permission=when(name) { "web_search","research_fetch"->"web_search"; "memory_save","memory_update"->"memory_write"; "project_create","project_update","task_create","task_update","task_complete"->"planner_write"; "document_search","document_read","document_create","document_inspect","document_chunks"->"file_access"; "goal_create","goal_update","milestone_add","milestone_complete","study_card_add","study_card_grade","checkpoint_save","source_save"->"planner_write"; "automation_create","automation_toggle","study_card_review"->"planner_write"; "profile_set_birthday","profile_add_fact","profile_interview_end"->"profile_write"; else->null }
         if(permission!=null&&!permissions.enabled(permission)) return "To narzędzie jest wyłączone w ustawieniach ASCEND."
         return when(name) {
             "calculator"->"Wynik: "+ExpressionCalculator.evaluate(args.optString("expression"))
@@ -133,6 +138,32 @@ class ToolExecutor(private val context:Context,private val memory:CoreMemoryStor
             "diagnostics_local"->DiagnosticsEngine.inspect(context,automations.all().size)
             "study_due_list"->intelligence.dueCards().let { due -> if(due.isEmpty()) "Nie ma fiszek do powtórki." else due.joinToString("\n") { c -> "#${c.id} [${c.deck}] ${c.question}" } }
             "study_card_review"->{ val n=intelligence.gradeCard(args.optLong("card_id"),args.optInt("quality")); if(n<0) "Nie znaleziono fiszki." else "Zapisano powtórkę. Seria: "+n+". Następny termin został wyznaczony." }
+            "daily_briefing"->{
+                val goals=intelligence.goals()
+                DailyExecutionEngine.buildBriefing(
+                    workspace.tasks(includeDone=true),
+                    goals,
+                    goals.flatMap { intelligence.milestones(it.id) },
+                    intelligence.dueCards().size,
+                    automations.all().count { it.enabled }
+                )
+            }
+            "profile_set_birthday"->{
+                val date=java.time.LocalDate.parse(args.optString("date_of_birth"))
+                val stated=ProfileDateParser.parseExplicit(userPrompt)
+                require(stated==date) { "Nie zapisano daty. Użytkownik musi podać tę konkretną datę w bieżącej wiadomości." }
+                require(profile.interviewActive()) { "Najpierw rozpocznij wywiad przez opcję Poznajmy się albo ustaw datę bezpośrednio w Profilu." }
+                profile.saveDateOfBirth(date)
+                "Zapisano datę urodzenia lokalnie. Obliczany obecny wiek: ${profile.currentAge()} lat. Pełna data nie jest dołączana do kolejnych zapytań AI."
+            }
+            "profile_interview_end"->{ profile.endInterview(); "Zakończono wywiad profilowy. Kolejne informacje nie będą automatycznie dopisywane." }
+            "profile_add_fact"->{
+                val category=args.optString("category")
+                require(category in UserProfileStore.ALLOWED_FACT_CATEGORIES) { "Nieprawidłowa kategoria profilu." }
+                require(userPrompt.length<=UserProfileStore.MAX_FACT_LENGTH) { "Odpowiedź jest za długa do zapisania w profilu." }
+                val added=profile.addInterviewFact(category,userPrompt)
+                if(added) "Zapisano odpowiedź w lokalnym profilu." else "Ta odpowiedź jest już w profilu."
+            }
             "command_center_summary"->intelligence.dashboard(workspace,memory.all().size)+"\nFiszki do powtórki: "+intelligence.dueCards().size+"\nAktywne przypomnienia: "+automations.all().count { it.enabled }
             "learning_next_review"->LearningScheduler.grade(if(args.has("previous_interval")) com.ascend.app.core.ReviewSchedule(args.optInt("previous_interval"),System.currentTimeMillis(),args.optDouble("previous_ease",2.5),args.optInt("previous_repetitions")) else null,args.optInt("quality")).let { "Kolejna powtórka za ${it.intervalDays} dni. Powtórki: ${it.repetitions}, współczynnik: ${"%.2f".format(it.ease)}." }
             else->"Nieznane narzędzie. Żadne działanie nie zostało wykonane."

@@ -5,6 +5,7 @@ import com.ascend.app.ai.OpenRouterClient
 import com.ascend.app.ai.ProviderSettingsStore
 import com.ascend.app.core.CoreMemoryStore
 import com.ascend.app.core.CoreOrchestrator
+import com.ascend.app.core.ProfileDateParser
 import com.ascend.app.core.ToolCatalog
 import com.ascend.app.core.ModelRouter
 import com.ascend.app.core.ToolExecutor
@@ -49,8 +50,13 @@ class AscendRepository(context:Context) {
         }
         val history=withContext(Dispatchers.IO) {
             val selected=mutableListOf<Pair<String,String>>();var budget=preferences.historyCharacters()
+            val savedBirthday = profile.dateOfBirth()
             db.chat(conversationId).asReversed().take(preferences.historyMessages()).forEach { item ->
-                if(budget>0) { val content=item.message.take(budget);if(content.isNotBlank()) { selected.add(item.role to content);budget-=content.length } }
+                if(budget>0) {
+                    val safeMessage = ProfileDateParser.redactBirthdayMessage(item.message, savedBirthday)
+                    val content=safeMessage.take(budget)
+                    if(content.isNotBlank()) { selected.add(item.role to content);budget-=content.length }
+                }
             }
             selected.asReversed()
         }

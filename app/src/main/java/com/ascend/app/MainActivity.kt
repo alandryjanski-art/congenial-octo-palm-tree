@@ -1,6 +1,7 @@
 package com.ascend.app
 
 import android.content.Intent
+import android.app.DatePickerDialog
 import android.os.Build
 import android.Manifest
 import android.content.pm.PackageManager
@@ -52,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,6 +79,7 @@ private fun AscendChatApp() {
     var editingMessageId by remember { mutableStateOf<Long?>(null) }
     var memories by remember { mutableStateOf(emptyList<MemoryEntry>()) }
     var profileText by remember { mutableStateOf("") }
+    var dateOfBirthText by remember { mutableStateOf(repo.profile.dateOfBirth()?.toString().orEmpty()) }
     var workspaceOpen by remember { mutableStateOf(false) }
     var commandCenterOpen by remember { mutableStateOf(false) }
     var chatMenuExpanded by remember { mutableStateOf(false) }
@@ -97,6 +100,7 @@ private fun AscendChatApp() {
     var taskTitle by remember { mutableStateOf("") }
     var allowWebSearch by remember { mutableStateOf(repo.permissions.enabled("web_search")) }
     var allowMemoryWrite by remember { mutableStateOf(repo.permissions.enabled("memory_write")) }
+    var allowProfileWrite by remember { mutableStateOf(repo.permissions.enabled("profile_write")) }
     var allowPlannerWrite by remember { mutableStateOf(repo.permissions.enabled("planner_write")) }
     var allowFileAccess by remember { mutableStateOf(repo.permissions.enabled("file_access")) }
     var input by remember { mutableStateOf("") }
@@ -239,6 +243,7 @@ private fun AscendChatApp() {
                 activeConversationId = mainConversationId
                 chat = messages
                 profileText = savedProfile
+                dateOfBirthText = repo.profile.dateOfBirth()?.toString().orEmpty()
             }
         }
         refreshMemories()
@@ -349,7 +354,24 @@ private fun AscendChatApp() {
                             DropdownMenu(expanded = chatMenuExpanded, onDismissRequest = { chatMenuExpanded = false }) {
                                 DropdownMenuItem(text = { Text("Pliki, projekty i zadania") }, leadingIcon = { Icon(Icons.Default.FolderOpen, contentDescription = null) }, onClick = { chatMenuExpanded=false; workspaceOpen=true; refreshWorkspace() })
                                 DropdownMenuItem(text = { Text("Pamięć AI") }, leadingIcon = { Icon(Icons.Default.Psychology, contentDescription = null) }, onClick = { chatMenuExpanded=false; memoryOpen=true; refreshMemories() })
-                                DropdownMenuItem(text = { Text("Profil") }, leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) }, onClick = { chatMenuExpanded=false; profileText=repo.profile.profile(); profileOpen=true })
+                                DropdownMenuItem(text = { Text("Profil") }, leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) }, onClick = { chatMenuExpanded=false; profileText=repo.profile.profile(); dateOfBirthText=repo.profile.dateOfBirth()?.toString().orEmpty(); profileOpen=true })
+                                DropdownMenuItem(text = { Text("Poznajmy się") }, leadingIcon = { Icon(Icons.Default.Face, contentDescription = null) }, onClick = {
+                                    chatMenuExpanded=false
+                                    repo.profile.startInterview()
+                                    scope.launch { sendMessage("Chcę przejść interaktywną rozmowę poznawczą ASCEND. Zadawaj mi jedno pytanie naraz, poznawaj moje zainteresowania, naukę, cele i preferencje. Zacznij od daty urodzenia, jeśli jeszcze jej nie znasz. Zapisuj tylko bezpieczne odpowiedzi w lokalnym profilu.") }
+                                })
+                                DropdownMenuItem(text = { Text("Mój plan dnia") }, leadingIcon = { Icon(Icons.Default.Today, contentDescription = null) }, onClick = {
+                                    chatMenuExpanded=false
+                                    scope.launch { sendMessage("Przygotuj mój plan dnia na podstawie rzeczywistych zadań, celów, kamieni milowych i fiszek. Wybierz maksymalnie trzy priorytety, uwzględnij odpoczynek i nie twórz fikcyjnych obowiązków.") }
+                                })
+                                DropdownMenuItem(text = { Text("Przegląd dnia") }, leadingIcon = { Icon(Icons.Default.CheckCircleOutline, contentDescription = null) }, onClick = {
+                                    chatMenuExpanded=false
+                                    scope.launch { sendMessage("Przeprowadź ze mną krótki wieczorny przegląd dnia. Zadawaj jedno pytanie naraz: co faktycznie zrobiłem, co przeszkodziło i jaki jest następny krok. Nie zmieniaj statusów zadań bez mojego potwierdzenia.") }
+                                })
+                                DropdownMenuItem(text = { Text("Przegląd tygodnia") }, leadingIcon = { Icon(Icons.Default.DateRange, contentDescription = null) }, onClick = {
+                                    chatMenuExpanded=false
+                                    scope.launch { sendMessage("Przeprowadź interaktywny przegląd tygodnia, po jednym pytaniu naraz. Pomóż mi ocenić naukę, cele, odpoczynek, mocne strony i przeszkody. Nie wymyślaj statystyk ani dat ukończenia.") }
+                                })
                                 DropdownMenuItem(text = { Text("Przypomnienia, nauka i kopia") }, leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) }, onClick = { chatMenuExpanded=false; commandCenterOpen=true; refreshWorkspace(); refreshCommandCenter() })
                                 DropdownMenuItem(text = { Text("Udostępnij rozmowę") }, leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) }, onClick = {
                                     chatMenuExpanded=false
@@ -709,8 +731,37 @@ private fun AscendChatApp() {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        "Wpisz informacje, cele i preferencje, które ASCEND ma uwzględniać. Profil jest przechowywany na tym urządzeniu i dołączany do zapytań wysyłanych do dostawcy AI.",
+                        "Profil jest przechowywany na tym urządzeniu. Tekst profilu i sam wiek są dołączane do zapytań AI. Data ustawiona tutaj pozostaje lokalna. Gdy wpiszesz ją w czacie, ta jedna wiadomość trafi do wybranego dostawcy, a później zostanie pominięta w historii kontekstu. Nie wpisuj adresu, telefonu, haseł ani sekretów.",
                         style = MaterialTheme.typography.bodySmall
+                    )
+                    Text("Aktualny wiek: ${repo.profile.currentAge()} lat", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(
+                        value = dateOfBirthText,
+                        onValueChange = {},
+                        readOnly = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Data urodzenia") },
+                        placeholder = { Text("Nie podano") }
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = {
+                            val initial = repo.profile.dateOfBirth() ?: LocalDate.now().minusYears(13)
+                            DatePickerDialog(
+                                context,
+                                { _, year, month, day -> dateOfBirthText = LocalDate.of(year, month + 1, day).toString() },
+                                initial.year, initial.monthValue - 1, initial.dayOfMonth
+                            ).apply { datePicker.maxDate = System.currentTimeMillis() }.show()
+                        }) { Text("Ustaw urodziny") }
+                        TextButton(onClick = { dateOfBirthText = "" }) { Text("Usuń datę") }
+                    }
+                    val previewAge = dateOfBirthText.takeIf { it.isNotBlank() }?.let {
+                        runCatching { java.time.Period.between(LocalDate.parse(it), LocalDate.now()).years }.getOrNull()
+                    }
+                    Text(
+                        if (previewAge == null) "Bez daty urodzenia ASCEND korzysta z podanego wieku 13 lat."
+                        else "Po zapisaniu ASCEND będzie automatycznie obliczać Twój wiek: $previewAge lat.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = profileText,
@@ -731,7 +782,9 @@ private fun AscendChatApp() {
                 TextButton(onClick = {
                     runCatching {
                         repo.profile.saveProfile(profileText)
-                        status = "Profil zapisany lokalnie."
+                        if (dateOfBirthText.isBlank()) repo.profile.clearDateOfBirth()
+                        else repo.profile.saveDateOfBirth(LocalDate.parse(dateOfBirthText))
+                        status = "Profil zapisany lokalnie. Wiek jest obliczany automatycznie."
                         profileOpen = false
                     }.onFailure { status = it.message ?: "Nie udało się zapisać profilu." }
                 }) { Text("Zapisz profil") }
@@ -894,6 +947,10 @@ private fun AscendChatApp() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = allowMemoryWrite, onCheckedChange = { allowMemoryWrite = it; repo.permissions.setEnabled("memory_write", it) })
                         Text("Zapisywanie informacji w pamięci")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = allowProfileWrite, onCheckedChange = { allowProfileWrite = it; repo.permissions.setEnabled("profile_write", it) })
+                        Text("Uzupełnianie profilu przez czat")
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = allowPlannerWrite, onCheckedChange = { allowPlannerWrite = it; repo.permissions.setEnabled("planner_write", it) })

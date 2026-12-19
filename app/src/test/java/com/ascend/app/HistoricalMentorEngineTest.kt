@@ -8,9 +8,15 @@ import org.junit.Test
 class HistoricalMentorEngineTest {
     @Test fun catalogContainsDistinctHistoricalMentors() {
         val mentors = HistoricalMentorEngine.all()
-        assertTrue(mentors.size >= 9)
+        assertTrue(mentors.size >= 15)
         assertEquals("none", mentors.first().id)
         assertEquals(mentors.size, mentors.map { it.id }.toSet().size)
+        assertTrue(HistoricalMentorEngine.isKnown("kazimierz_wielki"))
+        assertTrue(HistoricalMentorEngine.isKnown("ada_lovelace"))
+        assertTrue(HistoricalMentorEngine.isKnown("nikola_tesla"))
+        assertTrue(HistoricalMentorEngine.isKnown("confucius"))
+        assertTrue(HistoricalMentorEngine.isKnown("frederick_douglass"))
+        assertTrue(HistoricalMentorEngine.isKnown("ignacy_paderewski"))
     }
 
     @Test fun unknownMentorFallsBackToNeutralAssistant() {
@@ -26,6 +32,7 @@ class HistoricalMentorEngineTest {
         assertTrue(prompt.contains("Nie wymyślaj cytatów"))
         assertTrue(prompt.contains("zamachu majowego"))
         assertTrue(prompt.contains("nigdy nie twierdź, że jesteś prawdziwą osobą"))
+        assertTrue(prompt.contains("osobą niepełnoletnią"))
     }
 
     @Test fun allMentorsHaveHistoricalLimitsAndDistinctGuidance() {
@@ -44,5 +51,7 @@ class HistoricalMentorEngineTest {
         assertTrue(prompt.contains("15–25 minut"))
         assertTrue(prompt.contains("Nie promuj skrajnych harmonogramów"))
         assertTrue(prompt.contains("Nie twórz ani nie zmieniaj"))
+        assertTrue(prompt.contains("daily_briefing"))
+        assertTrue(prompt.contains("nie przechowuje historii dat ukończenia"))
     }
 }
