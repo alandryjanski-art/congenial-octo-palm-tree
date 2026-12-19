@@ -119,3 +119,11 @@ ASCEND is a personal AI operating system with the intelligence and autonomy of a
 Version 38.1.0 already contains a chat-first Android app, OpenRouter integration, specialist routing, bounded sequential orchestration, local memory/profile, workspace tools, permissions and automated CI.
 
 This blueprint records the approved target direction. It does not claim that all 3.0 capabilities have already been implemented. CI success is not proof of physical-device behavior or compatibility with every provider.
+
+
+## Added capability — Historical mentor simulations and life execution
+- Provide an optional locally selected mentor persona grounded in documented historical context, not a claim of contact with the actual person.
+- Keep dialogue natural and conversational, avoid repetitive AI disclaimers, and do not fabricate quotations, private memories or historical certainty.
+- Give each persona specific principles, era boundaries and limitations; historical figures are not treated as infallible.
+- Add a sustainable execution layer that converts broad goals into a small next action, measurable checkpoints and realistic daily priorities.
+- Reuse existing local goals, tasks, learning reviews and reminders. Do not enable unrequested autonomous writes or consequential actions.

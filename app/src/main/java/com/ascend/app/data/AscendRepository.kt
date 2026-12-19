@@ -37,7 +37,7 @@ class AscendRepository(context:Context) {
     }
 
     suspend fun ask(message:String,model:String,userInstructions:String="",conversationId:Long,onDelta:(String)->Unit={}):String {
-        val (decision,basePrompt)=withContext(Dispatchers.IO) { orchestrator.buildContext(message) }
+        val (decision,basePrompt)=withContext(Dispatchers.IO) { orchestrator.buildContext(message,preferences.historicalMentorId()) }
         val selectedModel=ModelRouter.select(decision.agent,model,preferences)
         val agentStages=if(com.ascend.app.core.AgentExecutionCoordinator.shouldRun(message)) {
             val key=secrets.apiKey() ?: throw IllegalStateException("Agenci wymagają klucza OpenRouter. Dodaj go w Ustawieniach.")
@@ -71,7 +71,7 @@ class AscendRepository(context:Context) {
     }
 
     suspend fun askStandalone(message:String,model:String):String=withContext(Dispatchers.IO) {
-        val (_,systemPrompt)=orchestrator.buildContext(message)
+        val (_,systemPrompt)=orchestrator.buildContext(message,preferences.historicalMentorId())
         val enabled=providerSettings.enabledConfigs()
         providerRouter.complete(enabled,secrets::providerKey,listOf("system" to systemPrompt,"user" to message))
             .text.ifBlank { "Model zwrócił pustą odpowiedź." }

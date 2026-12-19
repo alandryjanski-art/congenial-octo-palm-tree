@@ -1,4 +1,4 @@
-# ASCEND AI 38.1.0
+# ASCEND AI 39.0.0 (Android 3.0.1)
 
 Android personal AI assistant built around a single chat. All AI capabilities are available through natural language and tool calling in the conversation; a compact chat menu provides only device-level utilities such as settings, file picking and portable backup.
 
@@ -9,6 +9,8 @@ Android personal AI assistant built around a single chat. All AI capabilities ar
 - Goals, tasks, projects, reminders, flashcards, spaced repetition, research sources and memory can be managed by asking the assistant in natural language.
 - OpenRouter-compatible streaming tool calls, with a bounded four-round execution loop.
 - Specialist routing for learning, planning, research, projects, files, analysis and general chat.
+- Optional historically grounded mentor simulations: Józef Piłsudski, Marcus Aurelius, Benjamin Franklin, Maria Skłodowska-Curie, Socrates, Leonardo da Vinci, Sun Tzu, Nicolaus Copernicus and Abraham Lincoln.
+- A practical life-execution coaching layer that turns broad ambitions into small, measurable actions while protecting rest, school/work and sustainable routines.
 - Calculator, local date/time, public web search, local memory search/save, project and task management, editable memory, document search/read/create.
 - Local project/task database with statuses, priorities, optional due dates and project associations.
 - Import and text extraction for PDF, DOCX, TXT, Markdown, CSV, JSON, XML and HTML.
@@ -149,3 +151,12 @@ The automated checks above are run by GitHub Actions on each pushed commit. They
 
 
 Backup files can be restored by ASCEND 36.0 or a newer compatible version. Restoring replaces app data, so export a fresh backup before importing an older snapshot. The OpenRouter API key is intentionally not transferred and must be entered again on a new installation.
+
+
+## 39.0 Historical Mentors & Life Execution
+- Added a locally selectable historical mentor to AI settings. The selection applies to normal chat and standalone model requests.
+- Added nine mentor choices including a neutral ASCEND mode. Persona prompts are grounded in historical context, distinguish known facts from interpretation, and include figure-specific limitations and controversies.
+- Role-play is explicitly educational simulation; the model may speak naturally in-character but must not claim to be the real historical person or invent private memories and quotations.
+- Added a practical self-development instruction layer: no more than three daily priorities, small first steps, measurable progress, humane review of setbacks, and protection of sleep/rest.
+- Existing goals, tasks, flashcards and reminders remain the execution tools; no new autonomous writes or external actions are enabled.
+- Fixed stale memory-category assertions in the unit-test suite so tests match the current memory-category enum.

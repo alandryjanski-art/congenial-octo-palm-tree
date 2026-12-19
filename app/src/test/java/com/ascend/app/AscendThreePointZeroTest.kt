@@ -26,9 +26,9 @@ class AscendThreePointZeroTest {
     }
 
     @Test fun memoryCategoriesAreExplicitAndStable() {
-        assertEquals(MemoryCategory.PROFILE,MemoryCategory.valueOf("PROFILE"))
+        assertEquals(MemoryCategory.PREFERENCE,MemoryCategory.valueOf("PREFERENCE"))
         assertEquals(MemoryCategory.PROJECT,MemoryCategory.valueOf("PROJECT"))
-        assertEquals(MemoryCategory.LEARNING,MemoryCategory.valueOf("LEARNING"))
+        assertEquals(MemoryCategory.GOAL,MemoryCategory.valueOf("GOAL"))
     }
 
     @Test fun appChangePolicyRejectsUnscopedAndUnapprovedChanges() {

@@ -1,6 +1,7 @@
 package com.ascend.app.data
 
 import android.content.Context
+import com.ascend.app.core.HistoricalMentorEngine
 
 /**
  * Small local settings store. Values stay in the app's private preferences and
@@ -40,6 +41,16 @@ class AscendPreferences(context: Context) {
     fun temperature(): Double = prefs.getFloat("temperature", 0.4f).toDouble().coerceIn(0.0, 1.5)
     fun saveTemperature(value: Double) { prefs.edit().putFloat("temperature", value.toFloat().coerceIn(0f, 1.5f)).apply() }
 
+    fun historicalMentorId(): String {
+        val id = prefs.getString(KEY_HISTORICAL_MENTOR, "none") ?: "none"
+        return if (HistoricalMentorEngine.isKnown(id)) id else "none"
+    }
+
+    fun saveHistoricalMentorId(value: String) {
+        require(HistoricalMentorEngine.isKnown(value)) { "Nieznany mentor historyczny." }
+        prefs.edit().putString(KEY_HISTORICAL_MENTOR, value).apply()
+    }
+
     fun instructions(): String = prefs.getString(KEY_INSTRUCTIONS, "") ?: ""
 
     fun saveInstructions(value: String) {
@@ -50,5 +61,6 @@ class AscendPreferences(context: Context) {
         const val DEFAULT_MODEL = "openai/gpt-4o-mini"
         private const val KEY_MODEL = "model"
         private const val KEY_INSTRUCTIONS = "chat_instructions"
+        private const val KEY_HISTORICAL_MENTOR = "historical_mentor_id"
     }
 }

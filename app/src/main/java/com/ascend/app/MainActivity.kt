@@ -39,6 +39,7 @@ import com.ascend.app.core.MemoryEntry
 import com.ascend.app.core.AutomationStore
 import com.ascend.app.core.BackupEngine
 import com.ascend.app.core.DiagnosticsEngine
+import com.ascend.app.core.HistoricalMentorEngine
 import com.ascend.app.data.AscendIntelligenceStore
 import com.ascend.app.data.StudyCardItem
 import com.ascend.app.data.AscendPreferences
@@ -105,6 +106,8 @@ private fun AscendChatApp() {
     var responseTokens by remember { mutableFloatStateOf(preferences.responseTokens().toFloat()) }
     var temperature by remember { mutableFloatStateOf(preferences.temperature().toFloat()) }
     var instructions by remember { mutableStateOf(preferences.instructions()) }
+    var historicalMentorId by remember { mutableStateOf(preferences.historicalMentorId()) }
+    var mentorDropdownExpanded by remember { mutableStateOf(false) }
     var learningModel by remember { mutableStateOf(preferences.agentModel("LEARNING")) }
     var researchModel by remember { mutableStateOf(preferences.agentModel("RESEARCH")) }
     var analysisModel by remember { mutableStateOf(preferences.agentModel("ANALYSIS")) }
@@ -356,7 +359,7 @@ private fun AscendChatApp() {
                                         context.startActivity(Intent.createChooser(shareIntent,"Udostępnij rozmowę"))
                                     } else status="Nie ma jeszcze wiadomości do udostępnienia."
                                 })
-                                DropdownMenuItem(text = { Text("Ustawienia AI") }, leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null) }, onClick = { chatMenuExpanded=false; settingsOpen=true })
+                                DropdownMenuItem(text = { Text("Ustawienia AI") }, leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null) }, onClick = { chatMenuExpanded=false; historicalMentorId=preferences.historicalMentorId(); settingsOpen=true })
                                 DropdownMenuItem(text = { Text("Wyczyść rozmowę") }, leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null) }, onClick = { chatMenuExpanded=false; if(!busy) clearConfirm=true })
                             }
                         }
@@ -762,7 +765,7 @@ private fun AscendChatApp() {
 
     if (settingsOpen) {
         AlertDialog(
-            onDismissRequest = { settingsOpen = false },
+            onDismissRequest = { historicalMentorId=preferences.historicalMentorId(); settingsOpen = false },
             title = { Text("Ustawienia AI") },
             text = {
                 Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -813,6 +816,35 @@ private fun AscendChatApp() {
                     Text("Kreatywność: ${String.format(java.util.Locale.US, "%.1f", temperature)}", style = MaterialTheme.typography.bodySmall)
                     Slider(value = temperature, onValueChange = { temperature = it }, valueRange = 0f..1.5f, steps = 14)
                     Text("Większy kontekst i dłuższe odpowiedzi mogą zwiększyć koszt zapytań.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Divider()
+                    Text("Historyczny mentor", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    val selectedMentor = HistoricalMentorEngine.find(historicalMentorId)
+                    OutlinedButton(
+                        onClick = { mentorDropdownExpanded = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Wybrano: ${selectedMentor.name}")
+                    }
+                    DropdownMenu(
+                        expanded = mentorDropdownExpanded,
+                        onDismissRequest = { mentorDropdownExpanded = false }
+                    ) {
+                        HistoricalMentorEngine.all().forEach { mentor ->
+                            DropdownMenuItem(
+                                text = { Text(mentor.name + " · " + mentor.focus) },
+                                onClick = {
+                                    historicalMentorId = mentor.id
+                                    mentorDropdownExpanded = false
+                                }
+                            )
+                        }
+                    }
+                    Text(selectedMentor.description, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Mentor to symulacja oparta na źródłach i realiach epoki, nie prawdziwy kontakt z postacią. Wybór zostanie zapisany lokalnie.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Divider()
                     Text("Jak AI ma z Tobą pracować", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
@@ -890,6 +922,7 @@ private fun AscendChatApp() {
                         preferences.saveResponseTokens(responseTokens.toInt())
                         preferences.saveTemperature(temperature.toDouble())
                         preferences.saveInstructions(instructions)
+                        preferences.saveHistoricalMentorId(historicalMentorId)
                         preferences.saveAgentModel("LEARNING", learningModel)
                         preferences.saveAgentModel("RESEARCH", researchModel)
                         preferences.saveAgentModel("ANALYSIS", analysisModel)
@@ -906,7 +939,7 @@ private fun AscendChatApp() {
                         apiKeyInput = ""
                         status = "Usunięto zapisany klucz API."
                     }) { Text("Usuń klucz") }
-                    TextButton(onClick = { settingsOpen = false }) { Text("Zamknij") }
+                    TextButton(onClick = { historicalMentorId=preferences.historicalMentorId(); settingsOpen = false }) { Text("Zamknij") }
                 }
             }
         )
